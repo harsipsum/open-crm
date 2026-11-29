@@ -13,7 +13,7 @@ Fork of [every-app/open-crm](https://github.com/every-app/open-crm). Two lines l
 - Live version: `8816d591-c015-400b-babc-299c1544be00`, first deployed 2026-11-19 09:49:48Z with message "everyapp 0.3.0 crm". It is still 100% live as of 29 Nov 2026.
 - Never deploy `main` to crm. It would ship the Star CRM white label, with a different id and name, in place of OpenCRM.
 - To change crm, branch off `crm-live`, merge back into `crm-live`, deploy from a clean `crm-live` checkout, and put the git SHA in the version message. Move `crm-live` only when crm is deployed, so the branch always equals what runs.
-- Deploy with `everyapp deploy` from an Every App checkout (see AGENTS.md, "Every App"). The live build used CLI 0.3.0 and bundles `@every-app/sdk@0.3.0-rc.14`, as pinned in this branch's lockfile.
+- Deploy with `everyapp-ship` on t3-vps (HarsOS `projects/okabe/tools/everyapp-ship`), from a clean `crm-live` checkout with its dependencies installed, and point it at your Every App checkout's CLI: `EVERYAPP_BIN=<every-app checkout>/packages/cli/bin/everyapp.js everyapp-ship .` (the CLI pinned here can't update the Gateway; see AGENTS.md, "Every App"). It refuses a dirty tree or a HEAD that isn't on `origin/crm-live`, runs `pnpm test`, runs `everyapp deploy`, then gives the new version a deployment message ending `| open-crm@<sha> crm-live`. The live build used CLI 0.3.0 and bundles `@every-app/sdk@0.3.0-rc.14`, as pinned in this branch's lockfile.
 - Rollback points: Cloudflare version `8816d591` (this branch), then `a71efa61` (2026-11-08, "everyapp 0.3.0-rc.14 crm").
 
 ### How the match was established (29 Nov 2026, Okabe, audit finding CRM-1)
