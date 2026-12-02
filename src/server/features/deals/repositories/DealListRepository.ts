@@ -15,6 +15,7 @@ import { sum } from "remeda";
 import { db } from "@/db";
 import { company, deal, user } from "@/db/schema";
 import { countedIn } from "@/server/features/currency/repositories/DealConversionRepository";
+import { UTM_COLUMNS } from "@/server/features/deals/dealAttribution";
 import {
   dealCompanyColumns,
   dealOwnerColumns,
@@ -38,6 +39,7 @@ import {
 } from "@/shared/deal-stages";
 import {
   CLOSING_WINDOWS,
+  UTM_KEYS,
   type ClosingWindow,
   type DealListInput,
   type DealSort,
@@ -168,8 +170,24 @@ function listWhere(
     input.closing.length > 0
       ? or(...input.closing.map((window) => closingCondition(window, now)))
       : undefined,
+    ...attributionConditions(input),
     ...fieldConditions,
   );
+}
+
+/** The list's attribution filters: each an exact match on its column. */
+function attributionConditions(input: DealListInput): SQL[] {
+  const { track, utm, paymentRef } = input;
+  return [
+    track === undefined ? undefined : eq(deal.track, track),
+    paymentRef === undefined ? undefined : eq(deal.paymentRef, paymentRef),
+    ...UTM_KEYS.map((key) => {
+      const value = utm?.[key];
+      return value === undefined
+        ? undefined
+        : eq(deal[UTM_COLUMNS[key]], value);
+    }),
+  ].filter((condition) => condition !== undefined);
 }
 
 /** The open deals in the list's view: what its pipeline total adds up. */
@@ -206,6 +224,13 @@ async function list(
         lastActivityAt: deal.lastActivityAt,
         createdAt: deal.createdAt,
         archivedAt: deal.archivedAt,
+        track: deal.track,
+        utmSource: deal.utmSource,
+        utmMedium: deal.utmMedium,
+        utmCampaign: deal.utmCampaign,
+        utmContent: deal.utmContent,
+        utmTerm: deal.utmTerm,
+        paymentRef: deal.paymentRef,
         company: dealCompanyColumns,
         owner: dealOwnerColumns,
       })

@@ -166,6 +166,52 @@ describe("record tools", () => {
     });
   });
 
+  it("deals carry where they came from: track, UTM tags and payment reference, written, read back and filtered on", async () => {
+    const companyId = await idFrom("create_company", { name: "Hooli" });
+    const id = await idFrom("create_deal", {
+      name: "[TEST] Hooli teardown",
+      companyId,
+      track: "T4Consult",
+      utm: {
+        source: "linkedin",
+        medium: "dm",
+        campaign: "byhars_t4consult_202612",
+      },
+      paymentRef: "t4consult-hooli",
+    });
+    const attribution = {
+      track: "t4consult",
+      utm: {
+        source: "linkedin",
+        medium: "dm",
+        campaign: "byhars_t4consult_202612",
+        content: null,
+        term: null,
+      },
+      paymentRef: "t4consult-hooli",
+    };
+    expect(await call("get_deal", { id })).toMatchObject(attribution);
+    expect(
+      await call("list_deals", {
+        track: "t4consult",
+        utm: { campaign: "byhars_t4consult_202612" },
+      }),
+    ).toMatchObject({ total: 1, deals: [{ id, ...attribution }] });
+    expect(
+      await failure("create_deal", { name: "Bad", companyId, track: "t 4" }),
+    ).toContain("short slug");
+
+    await call("update_deal", { id, utm: null, paymentRef: null });
+    expect(await call("get_deal", { id })).toMatchObject({
+      track: "t4consult",
+      utm: null,
+      paymentRef: null,
+    });
+    expect(
+      await call("list_deals", { paymentRef: "t4consult-hooli" }),
+    ).toMatchObject({ total: 0 });
+  });
+
   it("full reads: a company's people and deals with their owners and converted amounts, and a contact's deals' owners", async () => {
     const companyId = await idFrom("create_company", { name: "Initrode" });
     const jo = await idFrom("create_contact", {

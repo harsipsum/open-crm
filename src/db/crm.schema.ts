@@ -383,6 +383,18 @@ export const deal = sqliteTable(
       .notNull()
       .default("MANUAL"),
 
+    // Where the deal came from, as whatever created it was told: the offer
+    // or campaign track it belongs to, the UTM tags of the link that brought
+    // it (one column each, as tracked_visitor keeps them) and the payment
+    // provider's reference for the money behind it.
+    track: text("track"),
+    utmSource: text("utm_source"),
+    utmMedium: text("utm_medium"),
+    utmCampaign: text("utm_campaign"),
+    utmContent: text("utm_content"),
+    utmTerm: text("utm_term"),
+    paymentRef: text("payment_ref"),
+
     lastActivityAt: timestamp("last_activity_at"),
     archivedAt: timestamp("archived_at"),
     createdAt: createdAt(),
@@ -417,6 +429,11 @@ export const deal = sqliteTable(
     index("deal_organization_archived_idx").on(
       table.organizationId,
       table.archivedAt,
+    ),
+    index("deal_organization_track_idx").on(table.organizationId, table.track),
+    index("deal_organization_payment_ref_idx").on(
+      table.organizationId,
+      table.paymentRef,
     ),
     // The company list's count of each company's live open deals.
     index("deal_organization_company_archived_idx").on(

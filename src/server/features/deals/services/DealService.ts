@@ -4,6 +4,7 @@ import { ConversionService } from "@/server/features/currency/services/Conversio
 import { DealContactRepository } from "@/server/features/deals/repositories/DealContactRepository";
 import { DealListRepository } from "@/server/features/deals/repositories/DealListRepository";
 import { DealRepository } from "@/server/features/deals/repositories/DealRepository";
+import { attributionColumns } from "@/server/features/deals/dealAttribution";
 import { FieldValuesService } from "@/server/features/fields/services/FieldValuesService";
 import {
   assertOwner,
@@ -52,6 +53,7 @@ function closeDateOf(day: string | null | undefined): string | null {
 }
 
 /**
+ * The list's page, with what/**
  * The list's page, with what the open deals in its view are worth in the
  * reporting currency and how many of them no rate converts yet. Its custom
  * field filters narrow the totals as they do the rows, and each row has its
@@ -140,6 +142,7 @@ async function createDeal(organizationId: string, input: CreateDealInput) {
       currency,
       ...(await ConversionService.dealFields(organizationId, amount, currency)),
       expectedCloseDate: closeDateOf(input.expectedCloseDate),
+      ...attributionColumns(input),
     },
     fields,
   );
@@ -168,6 +171,7 @@ async function updateDeal(organizationId: string, input: UpdateDealInput) {
   if (input.expectedCloseDate !== undefined) {
     patch.expectedCloseDate = closeDateOf(input.expectedCloseDate);
   }
+  Object.assign(patch, attributionColumns(input));
   const fields = await fieldWrites(organizationId, "DEAL", input.fields, id);
   if (input.amount !== undefined || input.currency !== undefined) {
     // The unchanged one of the two is read back, and the conversion frozen

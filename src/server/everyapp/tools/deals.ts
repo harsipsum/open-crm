@@ -21,6 +21,7 @@ import {
   userFieldsByEmail,
   withMemberIds,
 } from "@/server/everyapp/tools/fieldFilters";
+import * as attribution from "@/server/everyapp/tools/dealAttribution";
 import {
   DealService,
   type DealDetail,
@@ -70,7 +71,7 @@ function day(value: string | null) {
   return value ? value.slice(0, 10) : null;
 }
 
-const summaryOutput = z.object({
+const summaryOutput = attribution.withOutput({
   id: z.string(),
   name: z.string(),
   company: recordRefOutput,
@@ -93,14 +94,14 @@ function summary(
   shown: Awaited<ReturnType<typeof userFieldsByEmail>>,
 ): z.input<typeof summaryOutput> {
   return {
-    ...row,
+    ...attribution.withShown(row),
     inReportingCurrency: reported(row, reportingCurrency),
     expectedCloseDate: day(row.expectedCloseDate),
     fields: mapValues(row.fields, (value, key) => shown(key, value)),
   };
 }
 
-const detailsOutput = z.object({
+const detailsOutput = attribution.withOutput({
   id: z.string(),
   name: z.string(),
   description: z.string().nullable(),
@@ -141,7 +142,7 @@ function details(
   fields: z.input<typeof recordValuesOutput>,
 ): z.input<typeof detailsOutput> {
   return {
-    ...deal,
+    ...attribution.withShown(deal),
     fields,
     inReportingCurrency: reported(deal, deal.reportingCurrency),
     exchangeRate: deal.fxRate,
@@ -182,6 +183,7 @@ const dealFields = {
   expectedCloseDate: createDealSchema.shape.expectedCloseDate.describe(
     "The day it is expected to close, like 2027-03-31.",
   ),
+  ...attribution.input,
 };
 
 const stageMoveOutput = z.object({
@@ -192,7 +194,7 @@ const stageMoveOutput = z.object({
 
 export const dealTools = {
   list_deals: dealTool({
-    description: `Search and list deals with their company, stage, amount, owner and expected close date, and the custom fields shown as table columns. \`query\` matches part of the deal's or its company's name. Each page comes with the open pipeline's value in the reporting currency. ${STAGES_NOTE} 25 a page unless pageSize says, newest first unless sorted.`,
+    description: `Search and list deals with their company, stage, amount, owner and expected close date, where each came from (track, UTM tags, payment reference), and the custom fields shown as table columns. \`query\` matches part of the deal's or its company's name. Each page comes with the open pipeline's value in the reporting currency. ${STAGES_NOTE} 25 a page unless pageSize says, newest first unless sorted.`,
     risk: "read",
     input: z
       .object({
@@ -220,6 +222,7 @@ export const dealTools = {
           .boolean()
           .optional()
           .describe("List archived deals instead of live ones."),
+        ...attribution.filters,
         fields: fieldFiltersInput,
         sort: z.enum(DEAL_SORTS).optional(),
         direction: z.enum(SORT_DIRECTIONS).optional(),
@@ -260,6 +263,7 @@ export const dealTools = {
         stage: input.stages,
         closing: input.closing,
         archived: input.archived,
+        ...attribution.query(input),
         sort: input.sort,
         // As the list pages: a chosen sort runs ascending unless said.
         dir: input.direction ?? (input.sort ? "asc" : undefined),
@@ -288,7 +292,7 @@ export const dealTools = {
 
   get_deal: dealTool({
     description:
-      "One deal in full: its company, owner, stage and when it last moved, why it closed, its amount (and in the reporting currency), custom fields, and the people on it with their roles.",
+      "One deal in full: its company, owner, stage and when it last moved, why it closed, its amount (and in the reporting currency), where it came from (track, UTM tags, payment reference), custom fields, and the people on it with their roles.",
     risk: "read",
     input: z.object({ id: dealId }).strict(),
     output: detailsOutput,
@@ -302,7 +306,7 @@ export const dealTools = {
   }),
 
   create_deal: dealTool({
-    description: `Add a deal to a company, with its custom field values if given. The owner defaults to you, the currency to the reporting currency, the stage to DEMO_BOOKED. ${STAGES_NOTE}`,
+    description: `Add a deal to a company, with its custom field values and where it came from (track, UTM tags, payment reference) if given. The owner defaults to you, the currency to the reporting currency, the stage to DEMO_BOOKED. ${STAGES_NOTE}`,
     risk: "write",
     input: createDealSchema
       .omit({ ownerId: true })
@@ -327,7 +331,7 @@ export const dealTools = {
 
   update_deal: dealTool({
     description:
-      "Change a deal's details and custom field values, in one write. Only what is given changes; null clears the amount, description or close date. A new amount or currency is converted at today's rate. Move its stage with set_deal_stage.",
+      "Change a deal's details, where it came from (track, UTM tags, payment reference) and custom field values, in one write. Only what is given changes; null clears the amount, description, close date, track or payment reference. A new amount or currency is converted at today's rate. Move its stage with set_deal_stage.",
     risk: "write",
     input: updateDealSchema
       .omit({ ownerId: true })

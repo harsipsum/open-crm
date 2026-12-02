@@ -39,6 +39,73 @@ export const DEAL_NAME_MAX = 200;
 /** The largest amount a deal records: what the CRM's Decimal(14, 2) held. */
 export const MAX_DEAL_AMOUNT = 999_999_999_999.99;
 
+// Where a deal came from, as whatever creates it is told: the site, a
+// campaign link, a booking or a payment. Free text the CRM stores and
+// filters by, never checks against a list.
+const NO_CONTROL = /^[^\p{Cc}]*$/u;
+
+/** The offer or campaign track a deal belongs to: a short slug, like t1uae. */
+const dealTrackSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(60, "A track is at most 60 characters.")
+  .regex(
+    /^[a-z0-9][a-z0-9_.:-]*$/,
+    "A track is a short slug of letters, digits and - _ . :, like t1uae.",
+  );
+
+/** A UTM tag's value as the link carried it. */
+const utmValue = z
+  .string()
+  .trim()
+  .max(200, "A UTM value is at most 200 characters.")
+  .regex(NO_CONTROL, "A UTM value is one line of text.");
+
+/** The payment provider's reference for the money behind a deal. */
+const dealPaymentRefSchema = z
+  .string()
+  .trim()
+  .min(1, "A payment reference can't be empty; null clears it.")
+  .max(200, "A payment reference is at most 200 characters.")
+  .regex(NO_CONTROL, "A payment reference is one line of text.");
+
+export const UTM_KEYS = [
+  "source",
+  "medium",
+  "campaign",
+  "content",
+  "term",
+] as const;
+export type UtmKey = (typeof UTM_KEYS)[number];
+
+/** The UTM tags written with a deal: a key left out stays as it is, null or blank clears it. */
+const dealUtmSchema = z
+  .object({
+    source: utmValue.nullable().optional(),
+    medium: utmValue.nullable().optional(),
+    campaign: utmValue.nullable().optional(),
+    content: utmValue.nullable().optional(),
+    term: utmValue.nullable().optional(),
+  })
+  .strict();
+
+/** The list's attribution filters, each an exact match. */
+const attributionFilters = {
+  track: dealTrackSchema.optional(),
+  utm: z
+    .object({
+      source: utmValue.min(1).optional(),
+      medium: utmValue.min(1).optional(),
+      campaign: utmValue.min(1).optional(),
+      content: utmValue.min(1).optional(),
+      term: utmValue.min(1).optional(),
+    })
+    .strict()
+    .optional(),
+  paymentRef: dealPaymentRefSchema.optional(),
+};
+
 /** The deals list: newest first unless a column says otherwise. */
 export const dealListSchema = listInputSchema.extend({
   sort: z.enum(DEAL_SORTS).default("createdAt"),
@@ -49,6 +116,7 @@ export const dealListSchema = listInputSchema.extend({
     .array(z.enum(CLOSING_WINDOWS))
     .max(CLOSING_WINDOWS.length)
     .default([]),
+  ...attributionFilters,
 });
 
 export type DealListInput = z.infer<typeof dealListSchema>;
@@ -74,6 +142,9 @@ export const createDealSchema = z.object({
   /** Omitted: the workspace's reporting currency. */
   currency: currencyCodeSchema.optional(),
   expectedCloseDate: closeDate.nullable().optional(),
+  track: dealTrackSchema.nullable().optional(),
+  utm: dealUtmSchema.nullable().optional(),
+  paymentRef: dealPaymentRefSchema.nullable().optional(),
   /** Custom field values by key, written with the record. */
   fields: fieldValuesSchema.optional(),
 });
@@ -90,6 +161,10 @@ export const updateDealSchema = z.object({
   amount: amount.nullable().optional(),
   currency: currencyCodeSchema.optional(),
   expectedCloseDate: closeDate.nullable().optional(),
+  track: dealTrackSchema.nullable().optional(),
+  /** Null clears every UTM tag. */
+  utm: dealUtmSchema.nullable().optional(),
+  paymentRef: dealPaymentRefSchema.nullable().optional(),
   /** Custom field values by key, written with the record. */
   fields: fieldValuesSchema.optional(),
 });

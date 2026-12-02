@@ -168,6 +168,8 @@ export function DealOverview({
         </div>
       </SheetSection>
 
+      <DealAttribution deal={deal} />
+
       <SheetSection title="Description">
         <InlineTextArea
           label="Description"
@@ -177,6 +179,37 @@ export function DealOverview({
         />
       </SheetSection>
     </div>
+  );
+}
+
+const ATTRIBUTION_ROWS = [
+  ["Track", "track"],
+  ["Source", "utmSource"],
+  ["Medium", "utmMedium"],
+  ["Campaign", "utmCampaign"],
+  ["Content", "utmContent"],
+  ["Term", "utmTerm"],
+  ["Payment ref", "paymentRef"],
+] as const satisfies ReadonlyArray<readonly [string, keyof Deal]>;
+
+/**
+ * Where the deal came from, as whatever created it was told: its track, the
+ * UTM tags of its link and its payment reference. Read only; shown once one
+ * is set.
+ */
+function DealAttribution({ deal }: { deal: Deal }) {
+  const rows = ATTRIBUTION_ROWS.filter(([, key]) => deal[key]);
+  if (rows.length === 0) return null;
+  return (
+    <SheetSection title="Attribution">
+      <dl className="space-y-1 text-sm">
+        {rows.map(([label, key]) => (
+          <Property key={key} label={label}>
+            <span className="break-all">{deal[key]}</span>
+          </Property>
+        ))}
+      </dl>
+    </SheetSection>
   );
 }
 
