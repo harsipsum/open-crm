@@ -21,7 +21,9 @@ describe("StarDocsProposalLink", () => {
       'href="https://os.vistar.me/stardocs/from-deal?deal_id=e67696b3&amp;kind=proposal"',
     );
     expect(html).toContain('target="_blank"');
-    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain('rel="noopener"');
+    expect(html).not.toContain("noreferrer");
+    expect(html).toContain('referrerPolicy="strict-origin"');
     expect(html).toContain("Create proposal");
     expect(html).not.toContain("<button");
   });

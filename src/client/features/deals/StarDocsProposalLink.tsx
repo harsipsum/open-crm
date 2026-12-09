@@ -24,7 +24,10 @@ export function StarDocsProposalLink({
         <a
           href={starDocsProposalHref(starDocsUrl, dealId)}
           target="_blank"
-          rel="noopener noreferrer"
+          rel="noopener"
+          // Star Docs starts the document at once only when it sees it came
+          // from a Star OS app; it needs the CRM's origin (never the path).
+          referrerPolicy="strict-origin"
         />
       }
     >
