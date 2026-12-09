@@ -5,7 +5,8 @@ import { starDocsProposalHref } from "@/shared/stardocs";
 /**
  * The deal sheet's Create proposal: a link to Star Docs' from-deal page in a
  * new tab, for the people the Gateway opens Star Docs for (`starDocsUrl`
- * from the workspace query). Nothing for everyone else.
+ * from the deal sheet's Star Docs link query). Nothing for everyone else.
+ * On a phone it is the icon alone, so the deal's name keeps the header.
  */
 export function StarDocsProposalLink({
   starDocsUrl,
@@ -31,7 +32,7 @@ export function StarDocsProposalLink({
         />
       }
     >
-      Create proposal
+      <span className="max-sm:sr-only">Create proposal</span>
       <ExternalLink data-icon="inline-end" aria-hidden />
     </Button>
   );
