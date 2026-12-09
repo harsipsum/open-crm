@@ -10,6 +10,7 @@ import {
   type Deal,
 } from "@/client/features/deals/dealFormat";
 import { dealQueryOptions } from "@/client/features/deals/dealQueries";
+import { starDocsLinkQueryOptions } from "@/client/features/deals/starDocsQueries";
 import { useDealMutations } from "@/client/features/deals/useDealMutations";
 import { DealLead } from "@/client/features/vis/DealLead";
 import {
@@ -36,6 +37,7 @@ import { hasOrgPermission } from "@/shared/org-permissions";
 export function DealSheet({ dealId }: { dealId: string }) {
   const query = useQuery(dealQueryOptions(dealId));
   const workspace = useQuery(workspaceQueryOptions());
+  const starDocs = useQuery(starDocsLinkQueryOptions());
   const canPurge = hasOrgPermission(workspace.data?.role ?? "", {
     record: ["purge"],
   });
@@ -75,7 +77,7 @@ export function DealSheet({ dealId }: { dealId: string }) {
               actions: (
                 <>
                   <StarDocsProposalLink
-                    starDocsUrl={workspace.data?.starDocsUrl}
+                    starDocsUrl={starDocs.data?.starDocsUrl}
                     dealId={deal.id}
                   />
                   {deal.pipelineStage ? (
