@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import {
   and,
   eq,
+  sql,
   exists,
   inArray,
   isNotNull,
@@ -20,6 +21,7 @@ import {
   deal,
   dealContact,
   member,
+  user,
 } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
 import type { CrmRole } from "@/shared/crm-roles";
@@ -114,6 +116,29 @@ export async function loadTeam(organizationId: string): Promise<TeamMember[]> {
       rotationOff: row.inRotation === false,
     };
   });
+}
+
+/**
+ * The organization's member with this email (any case), for work done as a
+ * named person (Star Docs' `asUser`); null when no member has it. Only the
+ * id: the row's role mirrors the gateway and is never trusted for access.
+ */
+export async function memberByEmail(
+  organizationId: string,
+  email: string,
+): Promise<{ userId: string } | null> {
+  const [found] = await db
+    .select({ userId: member.userId })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(
+      and(
+        eq(member.organizationId, organizationId),
+        eq(sql`lower(${user.email})`, email.trim().toLowerCase()),
+      ),
+    )
+    .limit(1);
+  return found ?? null;
 }
 
 /** What `userId` (signed in with `gatewayRole`) sees, given the team; FORBIDDEN once they have left. */

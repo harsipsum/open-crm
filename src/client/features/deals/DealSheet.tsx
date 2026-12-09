@@ -3,6 +3,7 @@ import { QueryError } from "@/client/components/QueryState";
 import { DealContacts } from "@/client/features/deals/DealContacts";
 import { DealOverview } from "@/client/features/deals/DealOverview";
 import { DealStageMenu } from "@/client/features/deals/DealStage";
+import { StarDocsProposalLink } from "@/client/features/deals/StarDocsProposalLink";
 import {
   formatAmount,
   PURGE_CONSEQUENCE,
@@ -73,6 +74,10 @@ export function DealSheet({ dealId }: { dealId: string }) {
               ) : null,
               actions: (
                 <>
+                  <StarDocsProposalLink
+                    starDocsUrl={workspace.data?.starDocsUrl}
+                    dealId={deal.id}
+                  />
                   {deal.pipelineStage ? (
                     <span className="text-sm">{deal.pipelineStage}</span>
                   ) : (

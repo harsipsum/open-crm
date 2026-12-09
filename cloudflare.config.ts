@@ -40,6 +40,9 @@ export default defineConfig((ctx) => {
         // copied so they outlive their source, in a bucket named after the
         // app's Worker. Records still point at them (src/server/lib/images.ts).
         R2: bindings.r2({ name: worker.name }),
+        // Star Docs, which the deal sheet's Create proposal links to for the
+        // people the Gateway opens it for (src/server/features/stardocs).
+        STARDOCS_URL: { type: "text", value: "https://os.vistar.me/stardocs" },
       },
     },
   };

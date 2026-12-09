@@ -15,7 +15,12 @@ import {
 } from "@/server/features/health/healthRoutes";
 import { serveImage, IMAGE_ROUTE_PREFIX } from "@/server/lib/images";
 import { serveErasure } from "@/server/features/erasure/erasureRoute";
-import { isVisApiPath, serveVisApi } from "@/server/features/vis/visApiRoute";
+import {
+  isVisApiPath,
+  isVisBindingRequest,
+  serveVisApi,
+  serveVisBindingApi,
+} from "@/server/features/vis/visApiRoute";
 import { ERASURE_PATH } from "@/shared/erasure";
 import { serveEveryAppRequest } from "@/server/lib/gateway-attribution";
 
@@ -97,6 +102,9 @@ async function handleRequest(
     const { everyAppTools } = await import("@/server/everyapp/tools");
     return everyAppTools.fetch(request, env, ctx);
   }
+  // Star Docs reading a deal over its service binding: no gateway marker,
+  // so it never came through the gateway (visApiRoute.ts).
+  if (isVisBindingRequest(request)) return serveVisBindingApi(request);
   return withoutCookies(
     await everyApp<Env>((verified, _env, _ctx, user) => {
       // Website tracking is the CRM's public surface: the gateway forwards

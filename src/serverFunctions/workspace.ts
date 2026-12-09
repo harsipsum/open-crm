@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireOrgPermission } from "@/server/auth/org-gate";
+import { starDocsUrlForViewer } from "@/server/features/stardocs/starDocsLink";
 import { WorkspaceService } from "@/server/features/workspace/services/WorkspaceService";
 import { requireAuthenticatedContext } from "@/serverFunctions/middleware";
 import {
@@ -9,13 +10,22 @@ import {
 
 export const getWorkspace = createServerFn({ method: "GET" })
   .middleware(requireAuthenticatedContext)
-  .handler(async ({ context }) => ({
-    ...(await WorkspaceService.getWorkspace(context.organizationId)),
-    role: context.role,
-    crmRole: context.access.role,
-    userId: context.userId,
-    workingOwnerIds: context.access.workingOwnerIds,
-  }));
+  .handler(async ({ context }) => {
+    const [workspace, starDocsUrl] = await Promise.all([
+      WorkspaceService.getWorkspace(context.organizationId),
+      starDocsUrlForViewer(),
+    ]);
+    return {
+      ...workspace,
+      role: context.role,
+      crmRole: context.access.role,
+      userId: context.userId,
+      workingOwnerIds: context.access.workingOwnerIds,
+      // Star Docs' base URL when the Gateway opens it for this person (the
+      // deal sheet's Create proposal), else null.
+      starDocsUrl,
+    };
+  });
 
 export const updateWorkspace = createServerFn({ method: "POST" })
   .middleware(requireAuthenticatedContext)
