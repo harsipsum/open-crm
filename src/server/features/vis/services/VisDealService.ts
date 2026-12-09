@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { CompanyRepository } from "@/server/features/companies/repositories/CompanyRepository";
 import { DealService } from "@/server/features/deals/services/DealService";
+import { productsFromDealName } from "@/server/features/vis/dealName";
 import { VisRepository } from "@/server/features/vis/repositories/VisRepository";
 import { VisWorkRepository } from "@/server/features/vis/repositories/VisWorkRepository";
 import { AppError } from "@/server/lib/errors";
@@ -9,7 +11,9 @@ import type { OrderInput } from "@/types/schemas/vis";
 
 // A deal as Star CRM sees it: where the lead came from, its research and what
 // it cost, the SDR's first call, the conversions it sent and its Asana task.
-// The deal sheet's Lead tab and the tools read this one shape.
+// The deal sheet's Lead tab and the tools read this one shape. Star Docs reads
+// it too, for the company, people, owner and money a proposal is built from;
+// those fields were added after the rest, so older readers ignore them.
 
 // The brief's sections as ResearchService writes them (a JSON column, read
 // back through Zod).
@@ -17,7 +21,7 @@ const briefSchema = z.record(z.string(), z.string());
 
 async function view(organizationId: string, dealId: string) {
   const found = await DealService.getDeal(organizationId, dealId);
-  const [lead, research, timer, conversions, handoff, order] =
+  const [lead, research, timer, conversions, handoff, order, company] =
     await Promise.all([
       VisRepository.attribution(organizationId, dealId),
       VisWorkRepository.research(organizationId, dealId),
@@ -25,6 +29,7 @@ async function view(organizationId: string, dealId: string) {
       VisWorkRepository.conversions(organizationId, dealId),
       VisRepository.handoff(organizationId, dealId),
       VisRepository.order(organizationId, dealId),
+      CompanyRepository.findById(organizationId, found.company.id),
     ]);
   const costUsd =
     Math.round(research.reduce((sum, row) => sum + row.costUsd, 0) * 10_000) /
@@ -66,6 +71,20 @@ async function view(organizationId: string, dealId: string) {
     })),
     asana: handoff,
     order,
+    company: {
+      name: found.company.name,
+      country: company?.country ?? null,
+    },
+    contacts: found.contacts.map((person) => ({
+      name: [person.firstName, person.lastName].filter(Boolean).join(" "),
+      email: person.email,
+      title: person.title,
+    })),
+    // Prepared by: the deal's owner, never whoever asked (decision 9).
+    owner: { name: found.owner.name, email: found.owner.email },
+    amount: found.amount,
+    currency: found.currency,
+    products: productsFromDealName(found.name),
   };
 }
 

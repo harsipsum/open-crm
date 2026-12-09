@@ -15,62 +15,27 @@ import {
 } from "@/server/features/health/healthRoutes";
 import { serveImage, IMAGE_ROUTE_PREFIX } from "@/server/lib/images";
 import { serveErasure } from "@/server/features/erasure/erasureRoute";
-import { isVisApiPath, serveVisApi } from "@/server/features/vis/visApiRoute";
+import {
+  isVisApiPath,
+  isVisBindingRequest,
+  serveVisApi,
+  serveVisBindingApi,
+} from "@/server/features/vis/visApiRoute";
+import {
+  STARDOCS_PILOT_PREFIX,
+  serveStarDocsPilot,
+} from "@/server/features/stardocs/starDocsPilot";
+import type { EveryAppUser } from "@every-app/sdk/server";
 import { ERASURE_PATH } from "@/shared/erasure";
 import { serveEveryAppRequest } from "@/server/lib/gateway-attribution";
+import { appFetch } from "@/server/lib/appDocument";
 
 const startHandler = createStartHandler(defaultStreamHandler);
-
-// The app's own documents carry a policy of their own (the gateway adds its
-// floor, base-uri and object-src, to whatever an app sends):
-//
-// - `frame-ancestors 'self'`, so no third-party page can frame an app route
-//   and UI-redress a one-click action (archive a company, purge a contact),
-//   as in OpenSEO;
-// - `img-src`, only what the app shows: its own copies and icons, data: and
-//   blob: URLs, and the hosts of Context.dev pictures that records filled by
-//   the research agent the CRM used to have still point at. Nothing on a
-//   page can load an image from an address it chose, and so send data out in
-//   its URL;
-// - `script-src`: the app's own scripts, and inline ones only with this
-//   response's nonce, which TanStack Start puts on its hydration scripts
-//   (router.tsx) and __root.tsx on the theme script. An injected inline
-//   script or event handler doesn't run.
-//
-// Only HTML documents, and only ones that carry no policy of their own, so a
-// route that sets its own stricter CSP keeps it.
-const APP_CSP = [
-  "frame-ancestors 'self'",
-  "img-src 'self' data: blob: https://*.brand.dev https://*.context.dev https://*.licdn.com",
-].join("; ");
-
-async function appFetch(request: Request): Promise<Response> {
-  const nonce = btoa(
-    String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
-  );
-  const response = await startHandler(request, { context: { nonce } });
-  const contentType = response.headers.get("content-type") ?? "";
-  if (
-    !contentType.startsWith("text/html") ||
-    response.headers.has("content-security-policy")
-  ) {
-    return response;
-  }
-  const headers = new Headers(response.headers);
-  headers.set(
-    "Content-Security-Policy",
-    `${APP_CSP}; script-src 'self' 'nonce-${nonce}'`,
-  );
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
 
 function routeAppRequest(
   request: Request,
   env: Env,
+  user: EveryAppUser,
 ): Response | Promise<Response> {
   const pathname = new URL(request.url).pathname;
   // Logos and photographs copied into R2 by the research agent the CRM
@@ -78,7 +43,11 @@ function routeAppRequest(
   if (pathname.startsWith(IMAGE_ROUTE_PREFIX)) {
     return serveImage(request, env);
   }
-  return appFetch(request);
+  // The Star Docs pilot: 404 to anyone the gateway doesn't give it.
+  if (pathname.startsWith(STARDOCS_PILOT_PREFIX)) {
+    return serveStarDocsPilot(request, env, user);
+  }
+  return appFetch(request, env, startHandler);
 }
 
 // The CRM is private behind an Star OS, which signs the person's
@@ -97,6 +66,9 @@ async function handleRequest(
     const { everyAppTools } = await import("@/server/everyapp/tools");
     return everyAppTools.fetch(request, env, ctx);
   }
+  // Star Docs reading a deal over its service binding: no gateway marker,
+  // so it never came through the gateway (visApiRoute.ts).
+  if (isVisBindingRequest(request)) return serveVisBindingApi(request);
   return withoutCookies(
     await everyApp<Env>((verified, _env, _ctx, user) => {
       // Website tracking is the CRM's public surface: the gateway forwards
@@ -121,7 +93,7 @@ async function handleRequest(
       }
       if (!user) return new Response("Not found", { status: 404 });
       return serveEveryAppRequest(verified, user, () =>
-        routeAppRequest(verified, env),
+        routeAppRequest(verified, env, user),
       );
     }).fetch(request, env, ctx),
   );

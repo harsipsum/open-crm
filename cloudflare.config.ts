@@ -40,6 +40,15 @@ export default defineConfig((ctx) => {
         // copied so they outlive their source, in a bucket named after the
         // app's Worker. Records still point at them (src/server/lib/images.ts).
         R2: bindings.r2({ name: worker.name }),
+        // The Star Docs pilot (src/server/features/stardocs): the gateway's
+        // `GET /api/me/apps` decides who sees the deal page's Create proposal
+        // and Documents, and Star Docs' Worker makes and lists the documents.
+        // Both are reached as the signed-in person, by forwarding their
+        // identity. Cloudflare refuses to deploy a Worker bound to a Worker
+        // that doesn't exist, so every-hamzashaikhr-stardocs must be
+        // deployed first; the code treats a missing binding as "no".
+        GATEWAY: { type: "worker", worker: "every-app-gateway" },
+        STARDOCS: { type: "worker", worker: "every-hamzashaikhr-stardocs" },
       },
     },
   };

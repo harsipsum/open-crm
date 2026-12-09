@@ -26,3 +26,10 @@ declare module "*.md?raw" {
   const content: string;
   export default content;
 }
+
+// The Star Docs pilot's script, served as a file of its own to gated people
+// (src/server/features/stardocs/starDocsPilot.ts).
+declare module "*.js?raw" {
+  const content: string;
+  export default content;
+}

@@ -8,6 +8,7 @@ export const VIS_APPS = [
   "VISAGENT",
   "VISPROPOSALS",
   "VISWEB",
+  "VISSTARDOCS",
 ] as const;
 export type VisApp = (typeof VIS_APPS)[number];
 
@@ -37,6 +38,11 @@ export const APP_SCOPES: Record<VisApp, readonly VisScope[]> = {
   // The website forms, called from the site's own server: new leads only, so
   // a key taken from that host can add a lead and read or change nothing.
   VISWEB: ["leads:write"],
+  // Star Docs reads a deal to build a proposal from it, always as the
+  // signed-in person (`asUser`), and only over its service binding: the key
+  // is refused on the public /api/vis route (visApiRoute.ts). No note,
+  // stage or order writes (decision 8: the pilot writes nothing to the CRM).
+  VISSTARDOCS: ["deals:read"],
 };
 
 /** Where a lead first came from, set by the system, never typed. */
