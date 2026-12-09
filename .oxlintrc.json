@@ -46,5 +46,22 @@
     "eslint/max-depth": ["error", 4],
     "eslint/max-params": ["error", 5],
     "import/no-cycle": "error"
-  }
+  },
+  "overrides": [
+    {
+      // The Star Docs pilot's browser script: plain JavaScript served as a
+      // file of its own to gated people (starDocsPilot.ts), outside the
+      // TypeScript program, so every DOM value reads as `any` to the
+      // type-aware rules. It builds nodes with textContent only.
+      "files": ["src/server/features/stardocs/pilot-client.js"],
+      "rules": {
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/no-unsafe-argument": "off",
+        "eslint/max-lines": "off"
+      }
+    }
+  ]
 }

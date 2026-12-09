@@ -70,11 +70,14 @@ type KeyCaller = { organizationId: string; app: VisApp };
 /**
  * Who a presented key is, refusing it unless it is live, belongs to the
  * organization this CRM is pinned to (when it is pinned) and carries `scope`.
+ * `touch: false` skips the last-used write, for callers that must not write
+ * to the CRM at all (Star Docs' pilot reads, decision 8).
  */
 async function authenticate(
   presented: string | null,
   scope: VisScope,
   pinnedOrganizationId: string | undefined,
+  { touch = true }: { touch?: boolean } = {},
 ): Promise<KeyCaller> {
   if (!presented?.startsWith("vck_")) {
     throw new AppError("UNAUTHENTICATED", "A Star CRM app key is required.");
@@ -92,11 +95,13 @@ async function authenticate(
       `The ${found.app} key can't ${scope.replace(":", " ")}.`,
     );
   }
-  await VisKeyRepository.touchKey(
-    found.organizationId,
-    found.id,
-    new Date().toISOString(),
-  );
+  if (touch) {
+    await VisKeyRepository.touchKey(
+      found.organizationId,
+      found.id,
+      new Date().toISOString(),
+    );
+  }
   return { organizationId: found.organizationId, app: found.app };
 }
 

@@ -1,12 +1,18 @@
+import { IDENTITY_HEADER, PUBLIC_HEADER } from "@every-app/sdk/internal";
+import { z } from "zod";
+import {
+  memberByEmail,
+  resolveAccess,
+  runWithAccess,
+} from "@/server/features/access/access";
 import { recordAudit } from "@/server/features/access/AuditRepository";
-import type { z } from "zod";
 import { serveHubspotImport } from "@/server/features/hubspot/hubspotRoute";
 import { KeyService } from "@/server/features/vis/services/KeyService";
 import { IntakeService } from "@/server/features/vis/services/IntakeService";
 import { LeadMatchService } from "@/server/features/vis/services/LeadMatchService";
 import { ResearchService } from "@/server/features/vis/services/ResearchService";
 import { VisDealService } from "@/server/features/vis/services/VisDealService";
-import { asAppError } from "@/server/lib/errors";
+import { AppError, asAppError } from "@/server/lib/errors";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import type { VisScope } from "@/shared/vis";
 import {
@@ -34,6 +40,14 @@ import {
 //   POST /api/vis/v1/deals/<id>/consent       leads:write
 //
 // Bodies are JSON, at most 64 KB, checked by the same schemas the tools use.
+//
+// Star Docs reads a deal over its own service binding to this Worker, not
+// through the gateway (serveVisBindingApi, below):
+//
+//   GET  /api/vis/v1/deals/<id>?asUser=<email>   VISSTARDOCS key, binding only
+//
+// The VISSTARDOCS key and `asUser` are refused here, on the public route: a
+// leaked key can't read a deal, and no key can read as someone else.
 
 const VIS_API_PREFIX = "/api/vis/v1/";
 const MAX_BODY_BYTES = 64 * 1024;
@@ -97,11 +111,18 @@ async function bodyOf<S extends z.ZodType>(
 }
 
 async function caller(request: Request, scope: VisScope) {
-  return KeyService.authenticate(
+  const who = await KeyService.authenticate(
     request.headers.get("x-viscrm-key"),
     scope,
     await getOptionalEnvValue("EVERY_APP_ORG_ID"),
   );
+  if (who.app === "VISSTARDOCS") {
+    throw new AppError(
+      "FORBIDDEN",
+      "The VISSTARDOCS key works only over Star Docs' service binding.",
+    );
+  }
+  return who;
 }
 
 /** Logs a sibling app's write, under its key's app name. */
@@ -124,7 +145,16 @@ async function written<T>(
 }
 
 async function route(request: Request): Promise<Response> {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
+  // Reading as someone else is for the service binding alone. Refused, not
+  // ignored: a caller that asked for one person's view must not get the
+  // whole organization's back.
+  if (searchParams.has("asUser")) {
+    throw new AppError(
+      "FORBIDDEN",
+      "asUser is honoured only over Star Docs' service binding.",
+    );
+  }
   if (pathname === `${VIS_API_PREFIX}leads` && request.method === "POST") {
     const who = await caller(request, "leads:write");
     const input = await bodyOf(request, leadSchema);
@@ -245,12 +275,97 @@ export function isVisApiPath(pathname: string) {
   return pathname.startsWith(VIS_API_PREFIX);
 }
 
+/**
+ * A call that reached the Worker without passing through the gateway's
+ * proxy, so over a service binding from another Worker on the account.
+ * The gateway strips every inbound `x-everyapp-*` header and sets exactly
+ * one of its own on everything it forwards: a signed identity, or (on
+ * `public` routes like this API) a signed public marker
+ * (ralveto-os packages/perimeter/src/gateway.ts and headers.ts). The Worker
+ * has no workers.dev URL, preview URLs or routes (everyAppWorker sets
+ * workersDev and previewUrls false), so nothing else can reach it.
+ */
+export function isVisBindingRequest(request: Request) {
+  return (
+    isVisApiPath(new URL(request.url).pathname) &&
+    !request.headers.has(IDENTITY_HEADER) &&
+    !request.headers.has(PUBLIC_HEADER)
+  );
+}
+
+const asUserSchema = z.email();
+
+/**
+ * The deal as `email` sees it under their CRM role (access.ts): a crm_role
+ * admin every deal, a manager their team's, a seller their own and the shared
+ * pool. NOT_FOUND for a deal they can't see; FORBIDDEN for an email that
+ * is no member, or a member marked as left.
+ */
+async function viewAsUser(
+  organizationId: string,
+  email: string,
+  dealId: string,
+) {
+  const found = await memberByEmail(organizationId, email);
+  if (!found) {
+    throw new AppError("FORBIDDEN", "asUser is not a member of this CRM.");
+  }
+  // No token carries this person's gateway role here, so none is claimed:
+  // their role is the one the team list gives them (loadTeam), exactly as
+  // the CRM's own pages see them.
+  const access = await resolveAccess({
+    userId: found.userId,
+    organizationId,
+    role: "member",
+  });
+  return runWithAccess(access, () =>
+    VisDealService.view(organizationId, dealId),
+  );
+}
+
+async function bindingRoute(request: Request): Promise<Response> {
+  const { pathname, searchParams } = new URL(request.url);
+  const match = DEAL_PATH.exec(pathname);
+  // One read, nothing else: every other path keeps needing the gateway.
+  if (request.method !== "GET" || !match || match[2]) {
+    return json(404, { error: "Not found." });
+  }
+  // No last-used write: the pilot writes nothing to the CRM (decision 8).
+  const who = await KeyService.authenticate(
+    request.headers.get("x-viscrm-key"),
+    "deals:read",
+    await getOptionalEnvValue("EVERY_APP_ORG_ID"),
+    { touch: false },
+  );
+  if (who.app !== "VISSTARDOCS") {
+    throw new AppError(
+      "FORBIDDEN",
+      "Only the VISSTARDOCS key is served over a service binding.",
+    );
+  }
+  const asUser = asUserSchema.safeParse(searchParams.get("asUser"));
+  if (!asUser.success) {
+    return json(422, { error: "asUser must be the signed-in person's email." });
+  }
+  const dealId = decodeURIComponent(match[1] ?? "");
+  return json(200, await viewAsUser(who.organizationId, asUser.data, dealId));
+}
+
+/** Answers Star Docs' read over its service binding (isVisBindingRequest). */
+export function serveVisBindingApi(request: Request): Promise<Response> {
+  return answered(() => bindingRoute(request));
+}
+
 /** Answers one API call; an AppError becomes its status and message. */
 export async function serveVisApi(request: Request): Promise<Response> {
   if (new URL(request.url).pathname.startsWith("/api/vis/v1/hubspot/"))
     return serveHubspotImport(request);
+  return answered(() => route(request));
+}
+
+async function answered(serve: () => Promise<Response>): Promise<Response> {
   try {
-    return await route(request);
+    return await serve();
   } catch (error) {
     const appError = asAppError(error);
     if (appError && appError.code !== "INTERNAL_ERROR") {
