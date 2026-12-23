@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Mail, Star } from "lucide-react";
-import { QueryError } from "@/client/components/QueryState";
-import { Badge } from "@/client/components/ui/badge";
+import { EnvelopeSimpleIcon, StarIcon } from "@phosphor-icons/react";
 import { Button } from "@/client/components/ui/button";
 import { fullName } from "@/client/features/companies/companyFormat";
 import { ContactDeals } from "@/client/features/contacts/ContactDeals";
@@ -10,20 +8,20 @@ import { ContactOverview } from "@/client/features/contacts/ContactOverview";
 import type { Contact } from "@/client/features/contacts/contactFormat";
 import { contactQueryOptions } from "@/client/features/contacts/contactQueries";
 import { useContactMutations } from "@/client/features/contacts/useContactMutations";
+import { recordListsQueryOptions } from "@/client/features/lists/listQueries";
+import {
+  AddToFirstList,
+  RecordListsSection,
+} from "@/client/features/lists/RecordListsSection";
 import { RecordActionsMenu } from "@/client/features/records/RecordActionsMenu";
 import { RecordLink } from "@/client/features/records/RecordLink";
 import {
   RecordSheetFrame,
-  SheetStat,
-  SheetStats,
+  SheetAdds,
 } from "@/client/features/records/RecordSheet";
 import { useRecordStack } from "@/client/features/records/recordStack";
-import {
-  EmptyValue,
-  EntityLogo,
-  OwnerCell,
-  PersonAvatar,
-} from "@/client/features/records/cells";
+import { websiteActivityQueryOptions } from "@/client/features/tracking/trackingQueries";
+import { PersonAvatar } from "@/client/features/records/cells";
 import { workspaceQueryOptions } from "@/client/features/workspace/workspaceQueries";
 import { hasOrgPermission } from "@/shared/org-permissions";
 
@@ -38,11 +36,14 @@ export function ContactSheet({ contactId }: { contactId: string }) {
   const { back } = useRecordStack();
   // Deleted forever: their sheet goes, and the one under it shows again.
   const mutations = useContactMutations(contactId, { onPurged: back });
-  const contact = query.data;
+  // Its lists and website activity decide where every section sits, so the
+  // sheet waits for them rather than move once they land.
+  const lists = useQuery(recordListsQueryOptions("CONTACT", contactId));
+  const web = useQuery(websiteActivityQueryOptions({ contactId }));
+  const contact = lists.isPending || web.isPending ? undefined : query.data;
 
   return (
     <RecordSheetFrame
-      archivedAt={contact?.archivedAt}
       record={{ kind: "contact", id: contactId }}
       header={
         contact
@@ -55,7 +56,7 @@ export function ContactSheet({ contactId }: { contactId: string }) {
                 />
               ),
               title: fullName(contact),
-              description: metaLine([contact.title, contact.company?.name]),
+              description: contactLine(contact),
               note: contactNote(contact),
               actions: (
                 <ContactActions
@@ -68,32 +69,35 @@ export function ContactSheet({ contactId }: { contactId: string }) {
           : undefined
       }
       error={
-        query.isError ? (
-          <QueryError
-            error={query.error}
-            fallback="This contact could not be loaded."
-            onRetry={() => void query.refetch()}
-            isRetrying={query.isFetching}
-          />
-        ) : undefined
-      }
-      stats={contact ? <ContactStats contact={contact} /> : undefined}
-      overview={
-        contact ? (
-          <ContactOverview contact={contact} mutations={mutations} />
-        ) : null
-      }
-      lists={
-        contact && dealsEnabled
-          ? [
-              {
-                value: "deals",
-                content: <ContactDeals contact={contact} />,
-              },
-            ]
+        query.isError
+          ? {
+              error: query.error,
+              onRetry: () => void query.refetch(),
+              isRetrying: query.isFetching,
+            }
           : undefined
       }
-    />
+      archived={
+        contact?.archivedAt
+          ? {
+              at: contact.archivedAt,
+              restoring: mutations.restore.isPending,
+              onRestore: () => mutations.restore.mutate(),
+            }
+          : undefined
+      }
+    >
+      {contact ? (
+        <>
+          <RecordListsSection entity="CONTACT" recordId={contact.id} />
+          <ContactOverview contact={contact} mutations={mutations} />
+          {dealsEnabled ? <ContactDeals contact={contact} /> : null}
+          <SheetAdds>
+            <AddToFirstList entity="CONTACT" recordId={contact.id} />
+          </SheetAdds>
+        </>
+      ) : null}
+    </RecordSheetFrame>
   );
 }
 
@@ -117,7 +121,7 @@ function ContactActions({
           nativeButton={false}
           render={<a href={`mailto:${contact.email}`} />}
         >
-          <Mail data-icon="inline-start" />
+          <EnvelopeSimpleIcon data-icon="inline-start" />
           <span className="max-sm:sr-only">Email</span>
         </Button>
       ) : null}
@@ -129,7 +133,7 @@ function ContactActions({
           onClick={() => mutations.setPrimary.mutate(company.id)}
         >
           {mutations.setPrimary.isPending ? null : (
-            <Star data-icon="inline-start" />
+            <StarIcon data-icon="inline-start" />
           )}
           <span className="max-sm:sr-only">Make primary</span>
         </Button>
@@ -152,81 +156,41 @@ function ContactActions({
   );
 }
 
-/** "Head of Security · Acme", without blanks. */
-function metaLine(parts: (string | null | undefined)[]): string | null {
-  const shown = parts.flatMap((part) => (part?.trim() ? [part.trim()] : []));
-  return shown.length > 0 ? shown.join(" · ") : null;
-}
-
-/** "Archived" and "Primary contact at Acme". */
-function contactNote(contact: Contact): ReactNode {
-  const archived = contact.archivedAt !== null;
-  const primaryAt = contact.isPrimaryContact ? contact.company?.name : null;
-  if (!archived && !primaryAt) return null;
+/** "Head of Security · Acme", without blanks: the company opens its sheet. */
+function contactLine(contact: Contact): ReactNode {
+  const title = contact.title?.trim();
+  const { company } = contact;
+  if (!title && !company) return null;
   return (
     <>
-      {archived ? <Badge variant="secondary">Archived</Badge> : null}
-      {primaryAt ? (
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-          <Star className="size-3 fill-current text-warning" aria-hidden />
-          Primary contact at {primaryAt}
-        </span>
+      {title}
+      {title && company ? " · " : null}
+      {company ? (
+        <RecordLink
+          record={{ kind: "company", id: company.id }}
+          className="text-foreground"
+        >
+          {company.name}
+        </RecordLink>
       ) : null}
     </>
   );
 }
 
-function ContactStats({ contact }: { contact: Contact }) {
-  const { company } = contact;
+/** "Archived" and "Primary contact" (of the company the line above names). */
+function contactNote(contact: Contact): ReactNode {
+  const archived = contact.archivedAt !== null;
+  if (!archived && !contact.isPrimaryContact) return null;
   return (
-    <SheetStats>
-      <SheetStat label="Company">
-        {company ? (
-          <RecordLink
-            record={{ kind: "company", id: company.id }}
-            className="flex items-center gap-2"
-          >
-            <EntityLogo
-              src={company.iconUrl ?? company.logoUrl}
-              darkSrc={company.iconDarkUrl}
-              tone={company.iconTone}
-              name={company.name}
-              size="sm"
-            />
-            <span className="truncate">{company.name}</span>
-          </RecordLink>
-        ) : (
-          <EmptyValue />
-        )}
-      </SheetStat>
-      <SheetStat label="Email">
-        {contact.email ? (
-          <a
-            href={`mailto:${contact.email}`}
-            className="underline-offset-4 hover:underline"
-          >
-            {contact.email}
-          </a>
-        ) : (
-          <EmptyValue />
-        )}
-      </SheetStat>
-      <SheetStat label="Phone">
-        {contact.phone ? (
-          <a
-            href={`tel:${contact.phone}`}
-            className="underline-offset-4 hover:underline"
-          >
-            {contact.phone}
-          </a>
-        ) : (
-          <EmptyValue />
-        )}
-      </SheetStat>
-      <SheetStat label="Owner">
-        <OwnerCell owner={contact.owner} />
-      </SheetStat>
-    </SheetStats>
+    <>
+      {archived ? <span className="o-ws-tag">Archived</span> : null}
+      {contact.isPrimaryContact ? (
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <StarIcon className="size-3 fill-current text-warning" aria-hidden />
+          Primary contact
+        </span>
+      ) : null}
+    </>
   );
 }
 

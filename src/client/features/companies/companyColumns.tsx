@@ -42,7 +42,7 @@ export function companyColumns({
       header: ({ column }) => (
         <SortableHeader column={column} label="Company" />
       ),
-      meta: { label: "Company", width: 192 },
+      meta: { label: "Company", width: 200 },
       cell: ({ row }) => {
         const company = row.original;
         return (
@@ -72,7 +72,8 @@ export function companyColumns({
       id: "domain",
       header: "Domain",
       value: (row) => row.domain,
-      width: 120,
+      width: 168,
+      rank: 3,
       className: "text-muted-foreground",
       sortable: true,
     }),
@@ -80,27 +81,30 @@ export function companyColumns({
       id: "industry",
       header: "Industry",
       value: (row) => row.industry,
-      width: 112,
+      width: 128,
       sortable: true,
     }),
     textColumn<CompanyRow>({
       id: "location",
       header: "Location",
       value: location,
-      width: 112,
+      width: 144,
     }),
-    ownerColumn(120),
+    ownerColumn(128),
     countColumn({
       id: "contacts",
+      rank: 3,
       header: "Contacts",
       value: (row) => row.contactCount,
       width: 96,
     }),
     countColumn({
       id: "deals",
+      rank: 3,
       header: "Open deals",
       value: (row) => row.openDealCount,
-      width: 104,
+      // Room for the sort arrow beside the label.
+      width: 106,
     }),
     dateColumn({
       id: "lastActivity",
@@ -108,6 +112,7 @@ export function companyColumns({
       value: (row) => row.lastActivityAt,
       sortable: true,
       width: 112,
+      rank: 2,
     }),
     ...recordDateColumns<CompanyRow>(archived),
   ];

@@ -4,8 +4,8 @@ import { makeSelectionColumn } from "@/client/components/table/DataTable";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import type { SelectionAnchor } from "@/client/components/table/tableSelection";
 import { DealStageMenu } from "@/client/features/deals/DealStage";
+import { CloseDate } from "@/client/features/deals/closeDate";
 import { formatAmount, type DealRow } from "@/client/features/deals/dealFormat";
-import { LocalDay } from "@/client/features/records/LocalDateTime";
 import { RecordLink } from "@/client/features/records/RecordLink";
 import {
   EmptyValue,
@@ -14,6 +14,7 @@ import {
   ownerColumn,
   recordDateColumns,
 } from "@/client/features/records/cells";
+import { isClosedStage } from "@/shared/deal-stages";
 
 /** The columns the deals list hides until the Columns menu shows them. */
 export const DEAL_HIDDEN_COLUMNS = ["createdAt"];
@@ -38,7 +39,7 @@ export function dealColumns({
       enableSorting: true,
       enableHiding: false,
       header: ({ column }) => <SortableHeader column={column} label="Deal" />,
-      meta: { label: "Deal", width: 168 },
+      meta: { label: "Deal", width: 196 },
       cell: ({ row }) => (
         <RecordLink
           record={{ kind: "deal", id: row.original.id }}
@@ -55,7 +56,7 @@ export function dealColumns({
       header: ({ column }) => (
         <SortableHeader column={column} label="Company" />
       ),
-      meta: { label: "Company", width: 128 },
+      meta: { label: "Company", width: 176, rank: 2 },
       cell: ({ row }) => {
         const { company } = row.original;
         return (
@@ -80,7 +81,7 @@ export function dealColumns({
       accessorFn: (row) => row.stage,
       enableSorting: true,
       header: ({ column }) => <SortableHeader column={column} label="Stage" />,
-      meta: { label: "Stage", width: 120 },
+      meta: { label: "Stage", width: 144, rank: 1 },
       cell: ({ row }) => (
         <DealStageMenu dealId={row.original.id} stage={row.original.stage} />
       ),
@@ -95,7 +96,9 @@ export function dealColumns({
       ),
       meta: {
         label: "Amount",
-        width: 88,
+        width: 96,
+        fixed: true,
+        rank: 1,
         cellClassName: "text-right whitespace-nowrap",
       },
       cell: ({ row }) =>
@@ -107,7 +110,7 @@ export function dealColumns({
           </span>
         ),
     },
-    ownerColumn(104),
+    ownerColumn(128),
     {
       id: "expectedCloseDate",
       accessorFn: (row) => row.expectedCloseDate,
@@ -118,11 +121,16 @@ export function dealColumns({
       meta: {
         label: "Close date",
         width: 112,
+        fixed: true,
+        rank: 2,
         cellClassName: "text-right whitespace-nowrap text-muted-foreground",
       },
       cell: ({ row }) =>
         row.original.expectedCloseDate ? (
-          <LocalDay date={row.original.expectedCloseDate} />
+          <CloseDate
+            date={row.original.expectedCloseDate}
+            open={!isClosedStage(row.original.stage)}
+          />
         ) : (
           <EmptyValue />
         ),
@@ -133,6 +141,7 @@ export function dealColumns({
       value: (row) => row.lastActivityAt,
       sortable: true,
       width: 112,
+      rank: 3,
     }),
     ...recordDateColumns<DealRow>(archived),
   ];

@@ -6,7 +6,9 @@ import {
 
 const MAUSBOT = "https://mausbot.apps.ralveto.com";
 
-type FakeEvent = { data: unknown; origin: string; source: unknown };
+type FakeEvent =
+  | { data: unknown; origin: string; source: unknown }
+  | { key: string; preventDefault: () => void; [mod: string]: unknown };
 
 /** The CRM in a frame: its window, its parent and what it posted there. */
 function framed({
@@ -195,7 +197,7 @@ describe("the agent context publisher", () => {
         key,
         ...mods,
         preventDefault: () => prevented++,
-      } as never);
+      });
     press("k", { metaKey: true });
     press("j", { ctrlKey: true });
     press("k", {});
@@ -218,7 +220,7 @@ describe("the agent context publisher", () => {
       key: "k",
       metaKey: true,
       preventDefault: () => {},
-    } as never);
+    });
     expect(outside.posts).toEqual([]);
   });
 });

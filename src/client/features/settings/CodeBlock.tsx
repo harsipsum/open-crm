@@ -1,31 +1,30 @@
-import { cn } from "cn";
-import { CopyButton } from "@/client/components/CopyButton";
+import { CopyButton } from "@/client/components/optic";
 
-/** Text to paste somewhere else (a tag, a command), with its Copy button. */
+/**
+ * Text to paste somewhere else (a tag, a command) in OpenSEO's command well,
+ * with its Copy button. It wraps rather than scrolls: the whole of it shows.
+ */
 export function CodeBlock({
   value,
+  label = "Copy",
   successMessage = "Copied.",
-  wrap = true,
 }: {
   value: string;
+  /** The Copy button's accessible name. */
+  label?: string;
   successMessage?: string;
-  /** Wrap long lines; off for multi-line commands that scroll instead. */
-  wrap?: boolean;
 }) {
   return (
-    <div className="flex w-full min-w-0 items-start gap-2">
-      <pre
-        className={cn(
-          "min-w-0 flex-1 rounded-lg border border-border bg-muted/60 px-3 py-2 font-mono text-xs leading-5",
-          wrap ? "whitespace-pre-wrap wrap-anywhere" : "overflow-x-auto",
-        )}
-      >
-        {value}
+    <div className="o-ws-cmd o-crm-cmd">
+      <pre>
+        <code>{value}</code>
       </pre>
       <CopyButton
         value={value}
         successMessage={successMessage}
-        className="mt-1"
+        label={label}
+        variant="quiet"
+        iconOnly
       />
     </div>
   );

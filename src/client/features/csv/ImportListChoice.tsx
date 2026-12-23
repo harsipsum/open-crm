@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
 import { Input } from "@/client/components/ui/input";
 import {
   Select,
@@ -50,8 +51,9 @@ export type Landing = { listId: string; stageId: string | null };
 /**
  * The import's list choice, and where its rows land: the list (made now
  * when it's new) and the starting stage's id, or null for no list.
+ * `stageColumn`: a column of the file names each row's own stage.
  */
-export function useImportList(entity: FieldEntity) {
+export function useImportList(entity: FieldEntity, stageColumn: boolean) {
   const queryClient = useQueryClient();
   const listEntity = entity === "DEAL" ? null : entity;
   const lists = useQuery({
@@ -59,7 +61,33 @@ export function useImportList(entity: FieldEntity) {
     enabled: listEntity !== null,
     select: (all) => all.filter((list) => list.entity === listEntity),
   });
-  const [pick, setPick] = useState<ListPick>({ kind: "none" });
+  // An import started with a list open lands in it, until another is picked.
+  const openListId = useLocation({
+    select: (location) => location.search.list,
+  });
+  const openList = lists.data?.find((list) => list.id === openListId);
+  const [picked, setPick] = useState<ListPick>();
+  const pick: ListPick =
+    picked ??
+    (openList
+      ? {
+          kind: "existing",
+          listId: openList.id,
+          stage: openList.stages[0]?.name ?? null,
+        }
+      : { kind: "none" });
+
+  const pickedList =
+    pick.kind === "existing"
+      ? lists.data?.find((candidate) => candidate.id === pick.listId)
+      : undefined;
+  const landingIn = (list: ListSummary): Landing => ({
+    listId: list.id,
+    stageId:
+      pick.kind === "none"
+        ? null
+        : (list.stages.find((stage) => stage.name === pick.stage)?.id ?? null),
+  });
 
   /** Made once: an import started again finds the new list made. */
   const landing = async (): Promise<Landing | null> => {
@@ -73,28 +101,31 @@ export function useImportList(entity: FieldEntity) {
               template: pick.template,
             },
           })
-        : lists.data?.find((candidate) => candidate.id === pick.listId);
+        : pickedList;
     if (!list) return null;
     if (pick.kind === "new") {
       setPick({ kind: "existing", listId: list.id, stage: pick.stage });
       await queryClient.invalidateQueries({ queryKey: listKeys.all });
     }
-    return {
-      listId: list.id,
-      stageId:
-        list.stages.find((stage) => stage.name === pick.stage)?.id ?? null,
-    };
+    return landingIn(list);
   };
 
   return {
     /** Null for deals, which no list holds. */
     choice:
       listEntity === null ? null : (
-        <ListChoice lists={lists.data ?? []} value={pick} onChange={setPick} />
+        <ListChoice
+          lists={lists.data ?? []}
+          value={pick}
+          onChange={setPick}
+          stageColumn={stageColumn}
+        />
       ),
     /** A new list still needs its name. */
     unnamed: pick.kind === "new" && !pick.name.trim(),
     landing,
+    /** Where the rows land when the list exists already, for the preview. */
+    existing: pickedList ? landingIn(pickedList) : null,
   };
 }
 
@@ -103,11 +134,13 @@ function ListChoice({
   lists,
   value,
   onChange,
+  stageColumn,
 }: {
   /** The lists of the entity being imported. */
   lists: ListSummary[];
   value: ListPick;
   onChange: (value: ListPick) => void;
+  stageColumn: boolean;
 }) {
   const listItems = [
     { value: NO_LIST, label: "None" },
@@ -127,13 +160,18 @@ function ListChoice({
     { value: NO_STAGE, label: "No stage" },
   ];
   return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Add to a list</legend>
-      <p className="text-xs text-muted-foreground">
-        Every row added or updated goes in. Anyone already in the list keeps
-        their stage.
-      </p>
-      <div className="grid gap-2 sm:grid-cols-2">
+    <fieldset className="o-crm-import-field">
+      <div>
+        <legend className="o-crm-strong">Add to a list</legend>
+        <p className="o-crm-import-muted">
+          Every row added or updated goes in
+          {stageColumn
+            ? ", at its Stage column's stage, or the starting stage when that is blank"
+            : null}
+          . Anyone already in the list keeps their stage.
+        </p>
+      </div>
+      <div className="o-crm-pair o-crm-pair-tight">
         <Select
           items={listItems}
           value={
@@ -162,7 +200,7 @@ function ListChoice({
               });
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-label="List">
+          <SelectTrigger aria-label="List">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -201,7 +239,7 @@ function ListChoice({
               });
             }}
           >
-            <SelectTrigger size="sm" className="w-full" aria-label="Stages">
+            <SelectTrigger aria-label="Stages">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -214,7 +252,7 @@ function ListChoice({
           </Select>
         ) : null}
         {value.kind !== "none" && stageNames.length > 0 ? (
-          <div className="col-span-full flex items-center gap-2 text-sm">
+          <div className="o-crm-import-stage">
             <span>Starting stage</span>
             <Select
               items={stageItems}
@@ -226,11 +264,7 @@ function ListChoice({
                 })
               }
             >
-              <SelectTrigger
-                size="sm"
-                className="w-48"
-                aria-label="Starting stage"
-              >
+              <SelectTrigger aria-label="Starting stage">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

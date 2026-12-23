@@ -1,21 +1,10 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { Btn } from "@/client/components/optic";
 import { QueryState } from "@/client/components/QueryState";
-import {
-  SettingsCard,
-  SettingsPage,
-  SettingsRow,
-  SettingsSection,
-} from "@/client/components/SettingsSection";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from "@/client/components/ui/alert";
-import { Button } from "@/client/components/ui/button";
+import { SettingsCard, SettingsRow } from "@/client/components/SettingsSection";
 import {
   ConnectedMailbox,
   useConnect,
@@ -24,19 +13,13 @@ import {
   COPY,
   connectErrorCopy,
   mailboxState,
-  notSetUpCopy,
   type ProviderStatus,
 } from "@/client/features/mailbox/connectionCopy";
 import { connectionsQueryOptions } from "@/client/features/mailbox/mailboxQueries";
-import {
-  ConnectionBadge,
-  TitleWithStatus,
-} from "@/client/features/settings/ConnectionStatus";
-import { CodeBlock } from "@/client/features/settings/CodeBlock";
-import {
-  GoogleLogo,
-  MicrosoftLogo,
-} from "@/client/features/settings/brandLogos";
+import { ProviderSetup } from "@/client/features/mailbox/ProviderSetup";
+import { ConnectionBadge } from "@/client/features/settings/ConnectionStatus";
+import { PROVIDER_LOGOS } from "@/client/features/settings/brandLogos";
+import { Note, WorkspacePage } from "@/client/features/settings/layout";
 import type { ConnectError, MailboxProvider } from "@/shared/mailbox";
 
 // Settings → Connections → Google or Microsoft (the CRM's provider pages):
@@ -45,8 +28,6 @@ import type { ConnectError, MailboxProvider } from "@/shared/mailbox";
 // provider, what an admin sets stands in for Connect.
 
 const POLL_MS = 3000;
-
-const LOGOS = { google: GoogleLogo, microsoft: MicrosoftLogo } as const;
 
 export function MailboxConnectionPage({
   provider,
@@ -68,6 +49,9 @@ export function MailboxConnectionPage({
         ? POLL_MS
         : false,
   });
+  const entry = query.data?.providers.find(
+    (candidate) => candidate.provider === provider,
+  );
 
   // A connect came back: say so once, then drop it from the address.
   useEffect(() => {
@@ -77,27 +61,30 @@ export function MailboxConnectionPage({
   }, [connected, copy.name, navigate]);
 
   return (
-    <SettingsPage title={copy.title}>
+    <WorkspacePage
+      title={copy.title}
+      parent={
+        <Link to="/settings/connections" className="o-crumb-link">
+          Connections
+        </Link>
+      }
+      meta={entry ? <ConnectionBadge state={mailboxState(entry)} /> : null}
+    >
       <QueryState
         query={query}
         errorFallback="Your connections could not be loaded."
       >
-        {(status) => {
-          const entry = status.providers.find(
-            (candidate) => candidate.provider === provider,
-          );
-          if (!entry) return null;
-          return (
+        {() =>
+          entry ? (
             <>
               {/* A connect or a reconnect that came back without it. */}
               {error ? (
-                <Alert variant="destructive">
-                  <TriangleAlert aria-hidden />
-                  <AlertTitle>{copy.name} did not finish connecting</AlertTitle>
-                  <AlertDescription>
-                    {connectErrorCopy(provider, error)}
-                  </AlertDescription>
-                </Alert>
+                <Note tone="bad">
+                  <p className="o-crm-note-title">
+                    {copy.name} did not finish connecting
+                  </p>
+                  <p>{connectErrorCopy(provider, error)}</p>
+                </Note>
               ) : null}
               {entry.connection ? (
                 <ConnectedMailbox
@@ -108,49 +95,31 @@ export function MailboxConnectionPage({
                 <NotConnected status={entry} />
               )}
             </>
-          );
-        }}
+          ) : null
+        }
       </QueryState>
-    </SettingsPage>
+    </WorkspacePage>
   );
 }
 
 function NotConnected({ status }: { status: ProviderStatus }) {
-  const { provider, ready, setup, command } = status;
-  const copy = COPY[provider];
-  const Logo = LOGOS[provider];
-  const connect = useConnect(provider);
+  const copy = COPY[status.provider];
+  const Logo = PROVIDER_LOGOS[status.provider];
+  const connect = useConnect(status.provider);
 
+  if (!status.ready) return <ProviderSetup status={status} />;
   return (
-    <SettingsSection
-      title={
-        <TitleWithStatus
-          status={<ConnectionBadge state={mailboxState(status)} />}
+    <SettingsCard>
+      <SettingsRow label={copy.connect} description={copy.stored}>
+        <Btn
+          variant="primary"
+          pending={connect.isPending}
+          icon={<Logo aria-hidden />}
+          onClick={() => connect.mutate()}
         >
-          {copy.name}
-        </TitleWithStatus>
-      }
-      description={
-        ready
-          ? `Connecting goes through Every App, which holds the connection; the CRM never sees your password or tokens. Only conversations with companies in the CRM are stored. Everyone in the workspace, their AI clients and the CRM's agents can read them.`
-          : (setup ?? notSetUpCopy(copy.name, status.settings))
-      }
-      action={
-        ready ? (
-          <Button pending={connect.isPending} onClick={() => connect.mutate()}>
-            {connect.isPending ? null : <Logo data-icon="inline-start" />}
-            {copy.connect}
-          </Button>
-        ) : null
-      }
-    >
-      {!ready && command ? (
-        <SettingsCard>
-          <SettingsRow stacked label="Command">
-            <CodeBlock value={command} successMessage="Copied." />
-          </SettingsRow>
-        </SettingsCard>
-      ) : null}
-    </SettingsSection>
+          Connect
+        </Btn>
+      </SettingsRow>
+    </SettingsCard>
   );
 }

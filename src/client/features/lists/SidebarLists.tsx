@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { PlusIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import {
   SidebarGroup,
@@ -9,16 +9,13 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/client/components/ui/sidebar";
 import { CreateListDialog } from "@/client/features/lists/ListDialog";
 import { LIST_DOT } from "@/client/features/lists/listColors";
 import { listsQueryOptions } from "@/client/features/lists/listQueries";
-
-const rowClass =
-  "relative text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-active:before:absolute data-active:before:inset-y-1 data-active:before:left-0 data-active:before:w-[3px] data-active:before:rounded-r-full data-active:before:bg-primary";
+import { navButtonClass } from "@/client/navigation/items";
 
 /**
  * The sidebar's Lists: each live list with how many are in it (and how many
@@ -35,20 +32,25 @@ export function SidebarLists({ onNavigate }: { onNavigate: () => void }) {
   return (
     <SidebarGroup className="py-1">
       <SidebarGroupLabel>Lists</SidebarGroupLabel>
-      <SidebarGroupAction
-        title="New list"
-        aria-label="New list"
-        onClick={() => setCreating(true)}
-      >
-        <Plus />
-      </SidebarGroupAction>
+      {/* With no list yet, the New list row below is the one way in. */}
+      {lists.data?.length === 0 ? null : (
+        <SidebarGroupAction
+          // On the label's centre line: this group's padding is py-1.
+          className="top-2.5"
+          title="New list"
+          aria-label="New list"
+          onClick={() => setCreating(true)}
+        >
+          <PlusIcon />
+        </SidebarGroupAction>
+      )}
       <SidebarGroupContent>
         <SidebarMenu>
           {lists.data?.map((list) => (
             <SidebarMenuItem key={list.id}>
               <SidebarMenuButton
                 isActive={openList === list.id}
-                className={rowClass}
+                className={navButtonClass}
                 render={
                   <Link
                     to={list.entity === "CONTACT" ? "/contacts" : "/companies"}
@@ -65,31 +67,26 @@ export function SidebarLists({ onNavigate }: { onNavigate: () => void }) {
                   )}
                 />
                 <span className="truncate">{list.name}</span>
-              </SidebarMenuButton>
-              <SidebarMenuBadge
-                className="font-normal text-sidebar-foreground/60"
-                aria-label={
-                  list.due > 0
-                    ? `${list.total} in it, ${list.due} due`
-                    : `${list.total} in it`
-                }
-              >
-                {list.due > 0 ? (
-                  <span className="mr-1 rounded bg-amber-500/15 px-1 text-amber-700 dark:text-amber-400">
-                    {list.due}
+                {/* In the row's own layout, so a long name truncates before them. */}
+                <span className="o-nav-count">
+                  {list.due > 0 ? (
+                    <span className="o-nav-due">{list.due} due</span>
+                  ) : null}
+                  <span>
+                    {list.total.toLocaleString()}
+                    <span className="sr-only"> in it</span>
                   </span>
-                ) : null}
-                {list.total.toLocaleString()}
-              </SidebarMenuBadge>
+                </span>
+              </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
           {lists.data?.length === 0 ? (
             <SidebarMenuItem>
               <SidebarMenuButton
-                className={cn(rowClass, "text-sidebar-foreground/50")}
+                className={navButtonClass}
                 onClick={() => setCreating(true)}
               >
-                <Plus className="size-4" />
+                <PlusIcon className="size-4" />
                 <span>New list</span>
               </SidebarMenuButton>
             </SidebarMenuItem>

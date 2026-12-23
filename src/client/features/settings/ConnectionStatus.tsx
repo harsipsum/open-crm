@@ -1,33 +1,29 @@
 import type { ReactNode } from "react";
-import { Badge } from "@/client/components/ui/badge";
 
 const STATES = {
-  connected: { label: "Connected", variant: "success" },
-  attention: { label: "Needs attention", variant: "warning" },
-  disconnected: { label: "Not connected", variant: "outline" },
-  unconfigured: { label: "Not set up", variant: "warning" },
-  paused: { label: "Paused", variant: "secondary" },
+  connected: { label: "Connected", tone: "ok" },
+  attention: { label: "Needs attention", tone: "warn" },
+  disconnected: { label: "Not connected", tone: undefined },
+  // Nothing is wrong yet: nobody has set the provider up.
+  unconfigured: { label: "Not set up", tone: undefined },
+  paused: { label: "Paused", tone: undefined },
 } as const;
 
 export type ConnectionState = keyof typeof STATES;
 
-/** A connection's state, in the CRM's words: "Connected", "Not connected"… */
-export function ConnectionBadge({
-  state,
-  label,
-}: {
-  state: ConnectionState;
-  /** Overrides the state's own label, as "Connected to Acme" does. */
-  label?: string;
-}) {
+/**
+ * A connection's state, in the CRM's words ("Connected", "Not connected"…),
+ * as OpenSEO's status: a dot, coloured only when it says something.
+ */
+export function ConnectionBadge({ state }: { state: ConnectionState }) {
   return (
-    <Badge variant={STATES[state].variant}>
-      {label ?? STATES[state].label}
-    </Badge>
+    <span className="o-ws-status" data-tone={STATES[state].tone}>
+      {STATES[state].label}
+    </span>
   );
 }
 
-/** A section title with a status badge beside it. */
+/** A section title with a status beside it. */
 export function TitleWithStatus({
   children,
   status,
@@ -36,7 +32,7 @@ export function TitleWithStatus({
   status: ReactNode;
 }) {
   return (
-    <span className="flex flex-wrap items-center gap-2">
+    <span className="o-crm-title-status">
       {children}
       {status}
     </span>
