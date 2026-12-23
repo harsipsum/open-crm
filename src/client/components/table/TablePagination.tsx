@@ -1,15 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useEffect, type ReactNode } from "react";
-import { Button } from "@/client/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/client/components/ui/select";
-import { Spinner } from "@/client/components/ui/spinner";
+import { Spinner } from "@/client/components/optic";
 
 type PageButtonProps = {
   page: number;
@@ -19,54 +11,45 @@ type PageButtonProps = {
   onPageChange: (nextPage: number) => void;
 };
 
-type Props<TSize extends number> = {
+type Props = {
   page: number;
   pageSize: number;
-  /** Omit for a fixed page size: the footer hides the "Rows per page" select. */
-  pageSizes?: readonly TSize[];
+  /** Null while the first page loads. */
   totalCount: number | null;
-  /** Used only when `totalCount` is unknown. */
-  hasNextPage?: boolean;
+  /** What the rows are, for the count: { one: "contact", many: "contacts" }. */
+  noun: { one: string; many: string };
   isLoading?: boolean;
-  /**
-   * For pages of different sizes (keyword research keeps a keyword family on
-   * one page). Rows are 1-based and inclusive.
-   */
-  pageRange?: { start: number; end: number; pageCount: number };
-  /** Keep "Next" enabled on the last page and label it, to load more rows. */
-  loadMoreLabel?: string;
   onPageChange: (nextPage: number) => void;
-  onPageSizeChange?: (nextPageSize: TSize) => void;
   /** Render prev/next as links, for pages whose number lives in the URL. */
   renderPageButton?: (props: PageButtonProps) => ReactNode;
   /** Beside the row count: a figure about the rows, such as their total. */
   meta?: ReactNode;
 };
 
-export function TablePagination<TSize extends number>({
+const PAGE_BUTTON = "o-btn o-btn-quiet o-sm o-icon-btn";
+
+/**
+ * A record list's foot, as Optic's results panels end: the rows on this page
+ * of how many, then previous and next with "2 / 5" between them.
+ */
+export function TablePagination({
   page,
   pageSize,
-  pageSizes,
   totalCount,
-  hasNextPage = false,
+  noun,
   isLoading = false,
-  pageRange,
-  loadMoreLabel,
   onPageChange,
-  onPageSizeChange,
   renderPageButton = PageButton,
   meta,
-}: Props<TSize>) {
+}: Props) {
   const totalPages =
-    pageRange?.pageCount ??
-    (totalCount != null ? Math.max(1, Math.ceil(totalCount / pageSize)) : null);
+    totalCount != null ? Math.max(1, Math.ceil(totalCount / pageSize)) : null;
   const isOutOfRange = totalPages != null && page > totalPages;
   const currentPage = isOutOfRange ? totalPages : page;
-  const isLastPage = totalPages != null && currentPage >= totalPages;
   const canGoPrev = currentPage > 1;
-  const canGoNext = totalPages != null ? !isLastPage : hasNextPage;
-  // A single page has nowhere to go: the range alone says where you are.
-  const hasPages = canGoPrev || canGoNext || loadMoreLabel != null;
+  const canGoNext = totalPages != null && currentPage < totalPages;
+  // A single page has nowhere to go: the count alone says where you are.
+  const hasPages = canGoPrev || canGoNext;
 
   // A page can fall past the end when rows are removed or a stale URL is
   // opened. Move to the last page instead of showing an empty table.
@@ -78,10 +61,10 @@ export function TablePagination<TSize extends number>({
   if (totalCount === 0) return null;
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
-        <span className="whitespace-nowrap">
-          {formatRange(currentPage, pageSize, totalCount, pageRange)}
+    <footer className="o-res-foot">
+      <span className="o-crm-foot-count">
+        <span className="o-tnum">
+          {formatRange(currentPage, pageSize, totalCount, noun)}
         </span>
         {meta ? (
           <>
@@ -89,70 +72,33 @@ export function TablePagination<TSize extends number>({
             {meta}
           </>
         ) : null}
-        {isLoading ? <Spinner className="size-3.5" /> : null}
-      </div>
+        {isLoading ? <Spinner size="xs" /> : null}
+      </span>
 
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        {pageSizes && onPageSizeChange ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span className="whitespace-nowrap">Rows per page</span>
-            <Select
-              value={pageSize}
-              onValueChange={(value) => {
-                const size = pageSizes.find((option) => option === value);
-                if (size != null) onPageSizeChange(size);
-              }}
-            >
-              <SelectTrigger
-                size="sm"
-                className="w-20"
-                aria-label="Rows per page"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {pageSizes.map((size) => (
-                  <SelectItem key={size} value={size}>
-                    {size}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-
-        {hasPages ? (
-          <div className="flex items-center gap-1">
+      {hasPages && totalPages != null ? (
+        <div className="o-right">
+          <div className="o-pager">
             {renderPageButton({
               page: currentPage - 1,
               disabled: !canGoPrev || isLoading,
               label: "Previous page",
-              children: <ChevronLeft />,
+              children: <CaretLeftIcon aria-hidden />,
               onPageChange,
             })}
-            {isLastPage && loadMoreLabel != null ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={isLoading}
-                onClick={() => onPageChange(currentPage + 1)}
-              >
-                {loadMoreLabel}
-                <ChevronRight data-icon="inline-end" />
-              </Button>
-            ) : (
-              renderPageButton({
-                page: currentPage + 1,
-                disabled: !canGoNext || isLoading,
-                label: "Next page",
-                children: <ChevronRight />,
-                onPageChange,
-              })
-            )}
+            <span className="o-pg">
+              {currentPage} / {totalPages}
+            </span>
+            {renderPageButton({
+              page: currentPage + 1,
+              disabled: !canGoNext || isLoading,
+              label: "Next page",
+              children: <CaretRightIcon aria-hidden />,
+              onPageChange,
+            })}
           </div>
-        ) : null}
-      </div>
-    </div>
+        </div>
+      ) : null}
+    </footer>
   );
 }
 
@@ -164,15 +110,15 @@ function PageButton({
   onPageChange,
 }: PageButtonProps) {
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
+    <button
+      type="button"
+      className={PAGE_BUTTON}
       aria-label={label}
       disabled={disabled}
       onClick={() => onPageChange(page)}
     >
       {children}
-    </Button>
+    </button>
   );
 }
 
@@ -185,20 +131,14 @@ export function PageLink(props: PageButtonProps) {
   const { page, disabled, label, children } = props;
   if (disabled) return <PageButton {...props} />;
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
+    <Link
+      to="."
+      search={(prev) => ({ ...prev, page: page > 1 ? page : undefined })}
+      className={PAGE_BUTTON}
       aria-label={label}
-      nativeButton={false}
-      render={
-        <Link
-          to="."
-          search={(prev) => ({ ...prev, page: page > 1 ? page : undefined })}
-        />
-      }
     >
       {children}
-    </Button>
+    </Link>
   );
 }
 
@@ -206,14 +146,16 @@ function formatRange(
   page: number,
   pageSize: number,
   totalCount: number | null,
-  pageRange: Props<number>["pageRange"],
+  noun: { one: string; many: string },
 ) {
-  if (totalCount === 0) return "0";
-  const start = pageRange?.start ?? (page - 1) * pageSize + 1;
-  const pageEnd = pageRange?.end ?? start + pageSize - 1;
+  const start = (page - 1) * pageSize + 1;
+  const pageEnd = start + pageSize - 1;
   if (totalCount == null) {
     return `${start.toLocaleString()}–${pageEnd.toLocaleString()}`;
   }
+  if (totalCount <= pageSize && page === 1) {
+    return `${totalCount.toLocaleString()} ${totalCount === 1 ? noun.one : noun.many}`;
+  }
   const end = Math.min(totalCount, pageEnd);
-  return `${start.toLocaleString()}–${end.toLocaleString()} of ${totalCount.toLocaleString()}`;
+  return `${start.toLocaleString()}–${end.toLocaleString()} of ${totalCount.toLocaleString()} ${noun.many}`;
 }

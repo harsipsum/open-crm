@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink } from "lucide-react";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import {
   SettingsCard,
   SettingsRow,
   SettingsSection,
 } from "@/client/components/SettingsSection";
 import { everyAppAccountQueryOptions } from "@/client/components/Sidebar";
-import { Button } from "@/client/components/ui/button";
+import { btnClass } from "@/client/components/optic";
 import { useCanManageWorkspace } from "./settingsQueries";
 
 /** The gateway owns invitations, membership and roles. */
@@ -18,27 +18,18 @@ export function MembersSettings() {
       <SettingsCard>
         <SettingsRow
           label="Team access"
-          description={
-            canManage
-              ? "Manage members, roles and invitations on Every App."
-              : "Ask an owner or admin to manage members on Every App."
-          }
+          description="Members, roles and invitations are managed on Every App."
         >
           {canManage && account?.gatewayUrl ? (
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={
-                <a
-                  href={`${account.gatewayUrl}/admin/users`}
-                  target="_blank"
-                  rel="noreferrer"
-                />
-              }
+            <a
+              href={`${account.gatewayUrl}/admin/users`}
+              target="_blank"
+              rel="noreferrer"
+              className={btnClass("secondary", "sm")}
             >
               Manage members
-              <ExternalLink data-icon="inline-end" aria-hidden />
-            </Button>
+              <ArrowSquareOutIcon aria-hidden />
+            </a>
           ) : null}
         </SettingsRow>
       </SettingsCard>

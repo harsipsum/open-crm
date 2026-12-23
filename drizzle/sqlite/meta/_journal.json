@@ -29,6 +29,13 @@
       "when": 1796240886284,
       "tag": "0003_deal_attribution",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796240886285,
+      "tag": "0004_enrichment_providers",
+      "breakpoints": true
     }
   ]
 }

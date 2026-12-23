@@ -1,6 +1,10 @@
 import { useId, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink, Mail, Phone } from "lucide-react";
+import {
+  ArrowSquareOutIcon,
+  EnvelopeSimpleIcon,
+  PhoneIcon,
+} from "@phosphor-icons/react";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/client/components/ui/button";
 import { Checkbox } from "@/client/components/ui/checkbox";
@@ -12,10 +16,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/client/components/ui/select";
-import { Spinner } from "@/client/components/ui/spinner";
+import { Spinner } from "@/client/components/optic";
 import { Textarea } from "@/client/components/ui/textarea";
 import { membersQueryOptions } from "@/client/features/members/memberQueries";
 import { EmptyValue } from "@/client/features/records/cells";
+import { PROPERTY_CONTROL } from "@/client/features/records/InlineField";
 import { isEnter } from "@/client/lib/keyboard";
 import type { FieldType } from "@/shared/crm-enums";
 import {
@@ -110,14 +115,18 @@ type EditorProps = {
   /** The value shown: the saved one, or the one being saved. */
   value: FieldValueJson;
   saving: boolean;
-  onSave: (value: FieldValueJson) => void;
+  /** Saves the value; `onError` runs when the save fails. */
+  onSave: (value: FieldValueJson, onError?: () => void) => void;
   /** The id of the element that names the field. */
   labelId: string;
 };
 
 const NONE = "__none__";
 
-/** A field value on a record, edited in place: click, change, Enter. */
+/**
+ * A field value on a record, edited in place: click, change, Enter. A save
+ * that fails leaves the editor open on what was typed.
+ */
 export function InlineFieldValue(props: EditorProps) {
   const { field, value, saving, onSave, labelId } = props;
   switch (field.type) {
@@ -130,7 +139,7 @@ export function InlineFieldValue(props: EditorProps) {
             aria-labelledby={labelId}
             onCheckedChange={(checked) => onSave(checked)}
           />
-          {saving ? <Spinner className="size-3.5" /> : null}
+          {saving ? <Spinner size="xs" /> : null}
         </div>
       );
     case "SELECT":
@@ -176,7 +185,7 @@ function ChoiceValue({
         <SelectTrigger
           size="sm"
           aria-labelledby={labelId}
-          className="h-8 w-full border-transparent bg-transparent px-2 shadow-none hover:border-input"
+          className={PROPERTY_CONTROL}
         >
           <SelectValue />
         </SelectTrigger>
@@ -188,7 +197,7 @@ function ChoiceValue({
           ))}
         </SelectContent>
       </Select>
-      {saving ? <Spinner className="size-3.5" /> : null}
+      {saving ? <Spinner size="xs" /> : null}
     </div>
   );
 }
@@ -223,11 +232,19 @@ const INPUT_TYPES: Partial<Record<FieldType, string>> = {
 function ValueLink({ type, value }: { type: FieldType; value: string }) {
   const link =
     type === "URL"
-      ? { href: safeHttpUrl(value), icon: <ExternalLink />, label: "Open" }
+      ? {
+          href: safeHttpUrl(value),
+          icon: <ArrowSquareOutIcon />,
+          label: "Open",
+        }
       : type === "EMAIL"
-        ? { href: `mailto:${value}`, icon: <Mail />, label: "Email" }
+        ? {
+            href: `mailto:${value}`,
+            icon: <EnvelopeSimpleIcon />,
+            label: "Email",
+          }
         : type === "PHONE"
-          ? { href: `tel:${value}`, icon: <Phone />, label: "Call" }
+          ? { href: `tel:${value}`, icon: <PhoneIcon />, label: "Call" }
           : null;
   if (!link?.href) return null;
   return (
@@ -248,6 +265,9 @@ function TextValue({ field, value, saving, onSave, labelId }: EditorProps) {
   // The text being typed; null while not editing.
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The editor a failed save reopened: it doesn't take the focus back from
+  // wherever the person went meanwhile.
+  const [failed, setFailed] = useState(false);
   const current =
     value === null
       ? ""
@@ -258,6 +278,7 @@ function TextValue({ field, value, saving, onSave, labelId }: EditorProps) {
   const cancel = () => {
     setDraft(null);
     setError(null);
+    setFailed(false);
   };
   const commit = () => {
     if (draft === null) return;
@@ -267,15 +288,20 @@ function TextValue({ field, value, saving, onSave, labelId }: EditorProps) {
       return;
     }
     cancel();
-    if (parsed.value !== value) onSave(parsed.value);
+    if (parsed.value !== value) {
+      onSave(parsed.value, () => {
+        setDraft(draft);
+        setFailed(true);
+      });
+    }
   };
 
   if (draft !== null) {
     const shared = {
-      autoFocus: true,
+      autoFocus: !failed,
       value: draft,
       "aria-labelledby": labelId,
-      "aria-invalid": error ? true : undefined,
+      "aria-invalid": error || failed ? true : undefined,
       "aria-describedby": error ? errorId : undefined,
       onBlur: commit,
     };
@@ -329,12 +355,12 @@ function TextValue({ field, value, saving, onSave, labelId }: EditorProps) {
         size="sm"
         aria-labelledby={labelId}
         disabled={saving}
-        className="h-auto min-h-8 min-w-0 flex-1 justify-start border border-transparent px-2 py-1.5 text-left text-sm font-normal whitespace-normal hover:border-input hover:bg-transparent"
+        className={cn(PROPERTY_CONTROL, "o-crm-value-wrap")}
         onClick={() => setDraft(current)}
       >
         {shown}
       </Button>
-      {saving ? <Spinner className="size-3.5" /> : null}
+      {saving ? <Spinner size="xs" /> : null}
       {!saving && typeof value === "string" && value ? (
         <ValueLink type={field.type} value={value} />
       ) : null}

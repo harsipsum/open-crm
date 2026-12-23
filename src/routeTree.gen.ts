@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteRouteImport } from './routes/_app/route'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppCompaniesRouteImport } from './routes/_app/companies'
 import { Route as AppContactsRouteImport } from './routes/_app/contacts'
 import { Route as AppDealsRouteImport } from './routes/_app/deals'
@@ -25,8 +26,8 @@ import { Route as AppSettingsTrackingRouteImport } from './routes/_app/settings/
 import { Route as IntegrationsGoogleConnectedRouteImport } from './routes/integrations/google/connected'
 import { Route as IntegrationsMicrosoftConnectedRouteImport } from './routes/integrations/microsoft/connected'
 import { Route as AppSettingsConnectionsIndexRouteImport } from './routes/_app/settings/connections/index'
-import { Route as AppSettingsConnectionsGoogleRouteImport } from './routes/_app/settings/connections/google'
-import { Route as AppSettingsConnectionsMicrosoftRouteImport } from './routes/_app/settings/connections/microsoft'
+import { Route as AppSettingsConnectionsGoogleRouteImport } from './routes/_app/settings_/connections/google'
+import { Route as AppSettingsConnectionsMicrosoftRouteImport } from './routes/_app/settings_/connections/microsoft'
 
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/_app',
@@ -40,6 +41,11 @@ const OnboardingRoute = OnboardingRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppSplatRoute = AppSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppCompaniesRoute = AppCompaniesRouteImport.update({
@@ -112,21 +118,22 @@ const AppSettingsConnectionsIndexRoute =
   } as any)
 const AppSettingsConnectionsGoogleRoute =
   AppSettingsConnectionsGoogleRouteImport.update({
-    id: '/connections/google',
-    path: '/connections/google',
-    getParentRoute: () => AppSettingsRouteRoute,
+    id: '/settings_/connections/google',
+    path: '/settings/connections/google',
+    getParentRoute: () => AppRouteRoute,
   } as any)
 const AppSettingsConnectionsMicrosoftRoute =
   AppSettingsConnectionsMicrosoftRouteImport.update({
-    id: '/connections/microsoft',
-    path: '/connections/microsoft',
-    getParentRoute: () => AppSettingsRouteRoute,
+    id: '/settings_/connections/microsoft',
+    path: '/settings/connections/microsoft',
+    getParentRoute: () => AppRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/onboarding': typeof OnboardingRoute
   '/settings': typeof AppSettingsRouteRouteWithChildren
+  '/$': typeof AppSplatRoute
   '/companies': typeof AppCompaniesRoute
   '/contacts': typeof AppContactsRoute
   '/deals': typeof AppDealsRoute
@@ -144,6 +151,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRoute
+  '/$': typeof AppSplatRoute
   '/companies': typeof AppCompaniesRoute
   '/contacts': typeof AppContactsRoute
   '/deals': typeof AppDealsRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/_app/settings': typeof AppSettingsRouteRouteWithChildren
+  '/_app/$': typeof AppSplatRoute
   '/_app/companies': typeof AppCompaniesRoute
   '/_app/contacts': typeof AppContactsRoute
   '/_app/deals': typeof AppDealsRoute
@@ -177,8 +186,8 @@ export interface FileRoutesById {
   '/integrations/google/connected': typeof IntegrationsGoogleConnectedRoute
   '/integrations/microsoft/connected': typeof IntegrationsMicrosoftConnectedRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
-  '/_app/settings/connections/google': typeof AppSettingsConnectionsGoogleRoute
-  '/_app/settings/connections/microsoft': typeof AppSettingsConnectionsMicrosoftRoute
+  '/_app/settings_/connections/google': typeof AppSettingsConnectionsGoogleRoute
+  '/_app/settings_/connections/microsoft': typeof AppSettingsConnectionsMicrosoftRoute
   '/_app/settings/connections/': typeof AppSettingsConnectionsIndexRoute
 }
 export interface FileRouteTypes {
@@ -187,6 +196,7 @@ export interface FileRouteTypes {
     | '/'
     | '/onboarding'
     | '/settings'
+    | '/$'
     | '/companies'
     | '/contacts'
     | '/deals'
@@ -204,6 +214,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/onboarding'
+    | '/$'
     | '/companies'
     | '/contacts'
     | '/deals'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/onboarding'
     | '/_app/settings'
+    | '/_app/$'
     | '/_app/companies'
     | '/_app/contacts'
     | '/_app/deals'
@@ -236,8 +248,8 @@ export interface FileRouteTypes {
     | '/integrations/google/connected'
     | '/integrations/microsoft/connected'
     | '/_app/settings/'
-    | '/_app/settings/connections/google'
-    | '/_app/settings/connections/microsoft'
+    | '/_app/settings_/connections/google'
+    | '/_app/settings_/connections/microsoft'
     | '/_app/settings/connections/'
   fileRoutesById: FileRoutesById
 }
@@ -269,6 +281,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/$': {
+      id: '/_app/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof AppSplatRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/companies': {
@@ -362,19 +381,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsConnectionsIndexRouteImport
       parentRoute: typeof AppSettingsRouteRoute
     }
-    '/_app/settings/connections/google': {
-      id: '/_app/settings/connections/google'
-      path: '/connections/google'
+    '/_app/settings_/connections/google': {
+      id: '/_app/settings_/connections/google'
+      path: '/settings/connections/google'
       fullPath: '/settings/connections/google'
       preLoaderRoute: typeof AppSettingsConnectionsGoogleRouteImport
-      parentRoute: typeof AppSettingsRouteRoute
+      parentRoute: typeof AppRouteRoute
     }
-    '/_app/settings/connections/microsoft': {
-      id: '/_app/settings/connections/microsoft'
-      path: '/connections/microsoft'
+    '/_app/settings_/connections/microsoft': {
+      id: '/_app/settings_/connections/microsoft'
+      path: '/settings/connections/microsoft'
       fullPath: '/settings/connections/microsoft'
       preLoaderRoute: typeof AppSettingsConnectionsMicrosoftRouteImport
-      parentRoute: typeof AppSettingsRouteRoute
+      parentRoute: typeof AppRouteRoute
     }
   }
 }
@@ -382,16 +401,12 @@ declare module '@tanstack/react-router' {
 interface AppSettingsRouteRouteChildren {
   AppSettingsTrackingRoute: typeof AppSettingsTrackingRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
-  AppSettingsConnectionsGoogleRoute: typeof AppSettingsConnectionsGoogleRoute
-  AppSettingsConnectionsMicrosoftRoute: typeof AppSettingsConnectionsMicrosoftRoute
   AppSettingsConnectionsIndexRoute: typeof AppSettingsConnectionsIndexRoute
 }
 
 const AppSettingsRouteRouteChildren: AppSettingsRouteRouteChildren = {
   AppSettingsTrackingRoute: AppSettingsTrackingRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
-  AppSettingsConnectionsGoogleRoute: AppSettingsConnectionsGoogleRoute,
-  AppSettingsConnectionsMicrosoftRoute: AppSettingsConnectionsMicrosoftRoute,
   AppSettingsConnectionsIndexRoute: AppSettingsConnectionsIndexRoute,
 }
 
@@ -400,6 +415,7 @@ const AppSettingsRouteRouteWithChildren =
 
 interface AppRouteRouteChildren {
   AppSettingsRouteRoute: typeof AppSettingsRouteRouteWithChildren
+  AppSplatRoute: typeof AppSplatRoute
   AppCompaniesRoute: typeof AppCompaniesRoute
   AppContactsRoute: typeof AppContactsRoute
   AppDealsRoute: typeof AppDealsRoute
@@ -408,10 +424,13 @@ interface AppRouteRouteChildren {
   AppCompaniesCompanyIdRoute: typeof AppCompaniesCompanyIdRoute
   AppContactsContactIdRoute: typeof AppContactsContactIdRoute
   AppDealsDealIdRoute: typeof AppDealsDealIdRoute
+  AppSettingsConnectionsGoogleRoute: typeof AppSettingsConnectionsGoogleRoute
+  AppSettingsConnectionsMicrosoftRoute: typeof AppSettingsConnectionsMicrosoftRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppSettingsRouteRoute: AppSettingsRouteRouteWithChildren,
+  AppSplatRoute: AppSplatRoute,
   AppCompaniesRoute: AppCompaniesRoute,
   AppContactsRoute: AppContactsRoute,
   AppDealsRoute: AppDealsRoute,
@@ -420,6 +439,8 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppCompaniesCompanyIdRoute: AppCompaniesCompanyIdRoute,
   AppContactsContactIdRoute: AppContactsContactIdRoute,
   AppDealsDealIdRoute: AppDealsDealIdRoute,
+  AppSettingsConnectionsGoogleRoute: AppSettingsConnectionsGoogleRoute,
+  AppSettingsConnectionsMicrosoftRoute: AppSettingsConnectionsMicrosoftRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(

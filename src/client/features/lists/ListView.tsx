@@ -1,26 +1,20 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  AlarmClock,
-  Archive,
-  Columns3,
-  Settings2,
-  Pencil,
-  Table2,
-  Trash2,
-} from "lucide-react";
+  AlarmIcon,
+  ArchiveIcon,
+  ColumnsIcon,
+  PencilSimpleIcon,
+  TableIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { cn } from "cn";
-import { ConfirmDialog } from "@/client/components/ConfirmDialog";
-import { SegmentedToggle } from "@/client/components/SegmentedToggle";
-import { Button } from "@/client/components/ui/button";
+import { ConfirmAction, Seg, useLozenge } from "@/client/components/optic";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/client/components/ui/dropdown-menu";
 import { EditListDialog } from "@/client/features/lists/ListDialog";
 import { LIST_DOT } from "@/client/features/lists/listColors";
@@ -29,9 +23,9 @@ import type { ListSummary } from "@/server/features/lists/services/ListService";
 import { deleteList, updateList } from "@/serverFunctions/lists";
 import { NO_STAGE } from "@/types/schemas/records";
 
-// A list opened in the contacts or companies page (`?list=`): its title and
-// menu, its stages as tabs with counts, and the Due toggle (its board is
-// ListBoard).
+// A list opened in the contacts or companies page (`?list=`): its title, its
+// items in the page's ⋯ menu, its stages as tabs with counts, and the Due
+// toggle (its board is ListBoard).
 
 /** The list's title, with its color. */
 export function ListTitle({ list }: { list: ListSummary }) {
@@ -55,112 +49,117 @@ const noun = (list: ListSummary, count: number) =>
       ? "company"
       : "companies";
 
-/** Under the title: what the list is for, how many are in it, its follow-up. */
+/** Under the title: what the list is for, in its own words. */
 export function ListDescription({ list }: { list: ListSummary }) {
-  return (
-    <>
-      {list.description ? `${list.description} · ` : null}
-      {list.total.toLocaleString()} {noun(list, list.total)}
-      {list.followUpDays
-        ? ` · Due after ${list.followUpDays} days quiet`
-        : null}
-    </>
-  );
+  return list.description;
 }
 
-/** The list's ⋯ menu: edit it and its stages, archive it, delete it. */
-export function ListMenu({
-  list,
-  canDelete,
-}: {
-  list: ListSummary;
-  canDelete: boolean;
-}) {
+const pageOf = (list: ListSummary) =>
+  list.entity === "CONTACT" ? "/contacts" : "/companies";
+
+/**
+ * The open list's part of the page's ⋯ menu: edit it and its stages,
+ * archive it (with an Undo on the toast), delete it. `items` go in the menu
+ * and `dialogs` beside it; both are null with no list open.
+ */
+export function useListMenu(list: ListSummary | undefined, canDelete: boolean) {
   const navigate = useNavigate();
   const invalidate = useInvalidateRecords();
-  const [editing, setEditing] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const leave = () =>
-    void navigate({
-      to: list.entity === "CONTACT" ? "/contacts" : "/companies",
-      search: {},
-    });
-  const archive = useMutation({
-    mutationFn: () => updateList({ data: { id: list.id, archived: true } }),
-    onSuccess: async () => {
+  // The dialog open, and the list it is open on: the menu outlives the list.
+  const [dialog, setDialog] = useState<{
+    kind: "edit" | "delete";
+    listId: string;
+  }>();
+  const leave = (from: ListSummary) =>
+    void navigate({ to: pageOf(from), search: {} });
+  const restore = useMutation({
+    mutationFn: (archived: ListSummary) =>
+      updateList({ data: { id: archived.id, archived: false } }),
+    onSuccess: async (_, archived) => {
       await invalidate();
-      toast.success(`${list.name} archived.`);
-      leave();
+      void navigate({ to: pageOf(archived), search: { list: archived.id } });
+    },
+  });
+  const archive = useMutation({
+    mutationFn: (live: ListSummary) =>
+      updateList({ data: { id: live.id, archived: true } }),
+    onSuccess: async (_, live) => {
+      await invalidate();
+      // Undo is the only way back: no screen lists archived lists.
+      toast.success(`${live.name} archived.`, {
+        duration: 10_000,
+        action: { label: "Undo", onClick: () => restore.mutate(live) },
+      });
+      leave(live);
     },
   });
   const remove = useMutation({
-    mutationFn: () => deleteList({ data: { id: list.id } }),
-    onSuccess: async () => {
+    mutationFn: (gone: ListSummary) => deleteList({ data: { id: gone.id } }),
+    onSuccess: async (_, gone) => {
       await invalidate();
-      toast.success(`${list.name} deleted.`);
-      leave();
+      toast.success(`${gone.name} deleted.`);
+      leave(gone);
     },
   });
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="outline" />}>
-          <Settings2 data-icon="inline-start" />
-          List
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem onClick={() => setEditing(true)}>
-            <Pencil />
-            Edit list and stages
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => archive.mutate()}>
-            <Archive />
-            Archive list
-          </DropdownMenuItem>
-          {canDelete ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => setConfirming(true)}
-              >
-                <Trash2 />
-                Delete list
-              </DropdownMenuItem>
-            </>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {editing ? (
-        <EditListDialog list={list} onClose={() => setEditing(false)} />
-      ) : null}
-      {confirming ? (
-        <ConfirmDialog
-          title={`Delete ${list.name}?`}
-          confirmLabel="Delete list"
-          destructive
-          pending={remove.isPending}
-          onConfirm={() => remove.mutate()}
-          onClose={() => setConfirming(false)}
+  if (!list) return { items: null, dialogs: null };
+  const open = dialog?.listId === list.id ? dialog.kind : undefined;
+  return {
+    items: (
+      <>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={() => setDialog({ kind: "edit", listId: list.id })}
         >
-          The list and everyone's stage in it go. The {noun(list, 2)} stay, and
-          so do the stage changes on their timelines.
-        </ConfirmDialog>
-      ) : null}
-    </>
-  );
+          <PencilSimpleIcon />
+          Edit list and stages
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => archive.mutate(list)}>
+          <ArchiveIcon />
+          Archive list
+        </DropdownMenuItem>
+        {canDelete ? (
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => setDialog({ kind: "delete", listId: list.id })}
+          >
+            <TrashIcon />
+            Delete list
+          </DropdownMenuItem>
+        ) : null}
+      </>
+    ),
+    dialogs: (
+      <>
+        {open === "edit" ? (
+          <EditListDialog list={list} onClose={() => setDialog(undefined)} />
+        ) : null}
+        {open === "delete" ? (
+          <ConfirmAction
+            title={`Delete ${list.name}?`}
+            confirmLabel="Delete list"
+            pending={remove.isPending}
+            onConfirm={() => remove.mutate(list)}
+            onClose={() => setDialog(undefined)}
+          >
+            The list and everyone's stage in it go. The {noun(list, 2)} stay,
+            and so do the stage changes on their timelines.
+          </ConfirmAction>
+        ) : null}
+      </>
+    ),
+  };
 }
 
 type ListViewMode = "table" | "board";
 
 /**
- * Under the header: the list's stages as tabs (each with how many of the
- * list's search are at it), the Due toggle, and Table or Board.
+ * Under the page head: the list's stages as tabs (each with how many of the
+ * list are at it), the Due toggle, and Table or Board. Nothing for a list
+ * with neither stages nor a follow-up.
  */
 export function ListBar({
   list,
   stage,
-  stageCounts,
   due,
   view,
   onChange,
@@ -168,7 +167,6 @@ export function ListBar({
   list: ListSummary;
   /** The stage filter: stage ids, NO_STAGE for none. */
   stage: string[];
-  stageCounts: Record<string, number> | undefined;
   due: boolean;
   view: ListViewMode;
   onChange: (update: {
@@ -178,7 +176,82 @@ export function ListBar({
   }) => void;
 }) {
   const hasStages = list.stages.length > 0;
+  if (!hasStages && !list.followUpDays) return null;
+  return (
+    <div className="o-crm-listbar">
+      {hasStages && view === "table" ? (
+        <StageTabs list={list} stage={stage} onChange={onChange} />
+      ) : (
+        <span className="o-grow" />
+      )}
+      <div className="o-crm-listbar-end">
+        {list.followUpDays ? (
+          <button
+            type="button"
+            className="o-btn o-btn-secondary o-sm o-crm-toggle"
+            aria-pressed={due}
+            onClick={() => onChange({ listDue: due ? undefined : true })}
+          >
+            <AlarmIcon aria-hidden />
+            Due
+            <span className="o-crm-tab-count">{list.due}</span>
+          </button>
+        ) : null}
+        {hasStages ? (
+          <Seg<ListViewMode>
+            size="sm"
+            label="View"
+            value={view}
+            onChange={(next) =>
+              onChange({
+                view: next === "board" ? "board" : undefined,
+                stage: undefined,
+              })
+            }
+            options={[
+              {
+                value: "table",
+                label: (
+                  <span className="o-crm-seg-label">
+                    <TableIcon aria-hidden />
+                    Table
+                  </span>
+                ),
+              },
+              {
+                value: "board",
+                label: (
+                  <span className="o-crm-seg-label">
+                    <ColumnsIcon aria-hidden />
+                    Board
+                  </span>
+                ),
+              },
+            ]}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** All, then each stage, as Optic's tabs: the current one a sliding lozenge. */
+function StageTabs({
+  list,
+  stage,
+  onChange,
+}: {
+  list: ListSummary;
+  stage: string[];
+  onChange: (update: { stage?: string[] }) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const lozenge = useRef<HTMLSpanElement>(null);
+  const current =
+    stage.length === 1 ? stage[0] : stage.length === 0 ? "" : null;
+  useLozenge(box, lozenge, current);
   const tabs = [
+    { id: "", name: "All", count: list.total },
     ...list.stages.map((item) => ({
       id: item.id,
       name: item.name,
@@ -188,102 +261,39 @@ export function ListBar({
       ? [{ id: NO_STAGE, name: "No stage", count: list.noStage }]
       : []),
   ];
-  const tabClass =
-    "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm whitespace-nowrap transition-colors";
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {hasStages && view === "table" ? (
-        <div
-          role="tablist"
-          aria-label="Stages"
-          className="flex min-w-0 flex-1 gap-1 overflow-x-auto"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={stage.length === 0}
-            className={cn(
-              tabClass,
-              stage.length === 0
-                ? "bg-muted font-medium text-foreground"
-                : "text-muted-foreground hover:bg-muted/60",
-            )}
-            onClick={() => onChange({ stage: undefined })}
+    <div
+      ref={box}
+      role="tablist"
+      aria-label="Stages"
+      className="o-tabs o-crm-stages"
+    >
+      <span ref={lozenge} className="o-lz o-thick o-cast" aria-hidden />
+      {tabs.map((tab) => {
+        const active = current === tab.id;
+        return (
+          <div
+            key={tab.id || "all"}
+            className="o-tab"
+            data-active={active ? "" : undefined}
+            data-lz-on={active ? "" : undefined}
           >
-            All
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {list.total}
-            </span>
-          </button>
-          {tabs.map((tab) => {
-            const active = stage.length === 1 && stage[0] === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={cn(
-                  tabClass,
-                  active
-                    ? "bg-muted font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-muted/60",
-                )}
-                onClick={() =>
-                  onChange({ stage: active ? undefined : [tab.id] })
-                }
-              >
-                {tab.name}
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {stageCounts?.[tab.id] ?? tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="flex-1" />
-      )}
-      {list.followUpDays ? (
-        <Button
-          variant={due ? "default" : "outline"}
-          size="sm"
-          aria-pressed={due}
-          onClick={() => onChange({ listDue: due ? undefined : true })}
-        >
-          <AlarmClock data-icon="inline-start" />
-          Due
-          <span
-            className={cn("tabular-nums", due ? "" : "text-muted-foreground")}
-          >
-            {list.due}
-          </span>
-        </Button>
-      ) : null}
-      {hasStages ? (
-        <SegmentedToggle<ListViewMode>
-          showLabels
-          value={view}
-          onChange={(next) =>
-            onChange({
-              view: next === "board" ? "board" : undefined,
-              stage: undefined,
-            })
-          }
-          items={[
-            {
-              value: "table",
-              label: "Table",
-              icon: <Table2 className="size-3.5" />,
-            },
-            {
-              value: "board",
-              label: "Board",
-              icon: <Columns3 className="size-3.5" />,
-            },
-          ]}
-        />
-      ) : null}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() =>
+                onChange({
+                  stage: active || !tab.id ? undefined : [tab.id],
+                })
+              }
+            >
+              <span className="o-tab-label">{tab.name}</span>
+              <span className="o-crm-tab-count">{tab.count}</span>
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

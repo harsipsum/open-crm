@@ -5,6 +5,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import {
+  ArrowSquareOutIcon,
+  EnvelopeSimpleIcon,
+  PhoneIcon,
+} from "@phosphor-icons/react";
 import { cn } from "cn";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
@@ -17,19 +22,23 @@ import {
 } from "@/client/components/ui/select";
 import { Textarea } from "@/client/components/ui/textarea";
 import { isEnter } from "@/client/lib/keyboard";
+import { normalizeUrl } from "@/shared/safe-url";
 
 // A record sheet's properties, each edited in place: click the value, type,
 // and Enter (or leaving the field) saves; Escape puts it back. A field saves
 // only what changed, trimmed, and an emptied field saves "" (the server
-// clears it). A placeholder shows only in the editor, so an example value is
-// never mistaken for a saved one.
+// clears it). A save that fails leaves the editor open on what was typed. A
+// placeholder shows only in the editor, so an example value is never
+// mistaken for a saved one.
 
 /** The column every property on a sheet lines up on, custom fields too. */
-export const PROPERTY_ROW = "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2";
-export const PROPERTY_LABEL = "truncate text-xs text-muted-foreground";
-/** A value that edits on click, looking like text until it's hovered. */
-export const PROPERTY_CONTROL =
-  "h-8 w-full justify-start border border-transparent px-2 text-sm font-normal hover:border-input hover:bg-transparent";
+export const PROPERTY_ROW = "o-crm-prop";
+export const PROPERTY_LABEL = "o-crm-prop-label";
+/**
+ * A value that edits on click, looking like text until it's hovered: on a
+ * button, a select's trigger or a combobox's (crm.css).
+ */
+export const PROPERTY_CONTROL = "o-crm-value";
 
 /** A property row: its label, then the value or its editor. */
 export function PropertyRow({
@@ -42,7 +51,7 @@ export function PropertyRow({
   children: ReactNode;
 }) {
   return (
-    <div className={cn(PROPERTY_ROW, "items-center")}>
+    <div className={PROPERTY_ROW}>
       <label htmlFor={htmlFor} className={PROPERTY_LABEL}>
         {label}
       </label>
@@ -51,8 +60,18 @@ export function PropertyRow({
   );
 }
 
-function useInlineDraft(value: string | null, onSave: (next: string) => void) {
-  const [editing, setEditing] = useState(false);
+/**
+ * Saves a field's new value. When it returns a promise that rejects, the
+ * save failed (its toast says why) and the editor stays open.
+ */
+type Save = (next: string) => unknown;
+
+type FieldType = "text" | "url" | "email" | "tel" | "date";
+
+function useInlineDraft(value: string | null, onSave: Save) {
+  // "failed": the editor a failed save left open, on what was typed. It
+  // doesn't take the focus back from wherever the person went meanwhile.
+  const [editing, setEditing] = useState<"typing" | "failed" | false>(false);
   const [draft, setDraft] = useState(value ?? "");
   // Enter and then the editor's blur as it unmounts would commit twice;
   // Escape and then that blur would save what Escape threw away.
@@ -61,16 +80,27 @@ function useInlineDraft(value: string | null, onSave: (next: string) => void) {
     editing,
     draft,
     setDraft,
+    /** What the editor takes: the focus, only when it was clicked open. */
+    editor: {
+      autoFocus: editing === "typing",
+      "aria-invalid": editing === "failed" ? true : undefined,
+      onFocus: () => {
+        open.current = true;
+      },
+    },
     edit: () => {
       open.current = true;
       setDraft(value ?? "");
-      setEditing(true);
+      setEditing("typing");
     },
     commit: () => {
       if (!open.current) return;
       open.current = false;
       setEditing(false);
-      if (draft.trim() !== (value ?? "")) onSave(draft.trim());
+      if (draft.trim() === (value ?? "")) return;
+      void Promise.resolve(onSave(draft.trim())).catch(() =>
+        setEditing("failed"),
+      );
     },
     cancel: (event: KeyboardEvent) => {
       // Escape puts the value back; it doesn't also close the sheet.
@@ -93,10 +123,10 @@ export function InlineField({
 }: {
   label: string;
   value: string | null;
-  onSave: (next: string) => void;
+  onSave: Save;
   saving?: boolean;
   placeholder?: string;
-  type?: "text" | "url" | "email" | "tel" | "date";
+  type?: FieldType;
   /** How a value reads when it isn't being edited: an amount in its currency. */
   format?: (value: string) => ReactNode;
 }) {
@@ -111,10 +141,9 @@ export function InlineField({
         <Input
           id={id}
           type={type}
-          autoFocus
+          {...field.editor}
           value={field.draft}
           placeholder={placeholder}
-          className="h-8 px-2"
           onChange={(event) => field.setDraft(event.target.value)}
           onBlur={field.commit}
           onKeyDown={(event) => {
@@ -126,25 +155,60 @@ export function InlineField({
           }}
         />
       ) : (
-        <div className="flex min-w-0 items-center">
+        <div className="o-crm-value-row">
           <Button
             id={id}
             variant="ghost"
             size="sm"
-            // It gives way to what sits beside it rather than overflow.
-            className={cn(PROPERTY_CONTROL, "min-w-0 shrink")}
+            className={PROPERTY_CONTROL}
             pending={saving}
             onClick={field.edit}
           >
             {shown ? (
               <span className="truncate">{format ? format(shown) : shown}</span>
             ) : (
-              <span className="truncate text-muted-foreground">—</span>
+              <span className="o-crm-value-empty">—</span>
             )}
           </Button>
+          {value && !saving ? <ValueLink type={type} value={value} /> : null}
         </div>
       )}
     </PropertyRow>
+  );
+}
+
+/**
+ * The way out to a web address, an email address or a phone number, beside
+ * its value, as a custom field of those types has: the value itself edits.
+ */
+function ValueLink({ type, value }: { type: FieldType; value: string }) {
+  const link =
+    type === "url"
+      ? {
+          href: normalizeUrl(value),
+          icon: <ArrowSquareOutIcon />,
+          label: "Open",
+        }
+      : type === "email"
+        ? {
+            href: `mailto:${value}`,
+            icon: <EnvelopeSimpleIcon />,
+            label: "Email",
+          }
+        : type === "tel"
+          ? { href: `tel:${value}`, icon: <PhoneIcon />, label: "Call" }
+          : null;
+  if (!link?.href) return null;
+  return (
+    <a
+      href={link.href}
+      target={type === "url" ? "_blank" : undefined}
+      rel="noreferrer"
+      aria-label={`${link.label} ${value}`}
+      className="o-btn o-btn-quiet o-sm o-icon-btn"
+    >
+      {link.icon}
+    </a>
   );
 }
 
@@ -154,13 +218,11 @@ export function InlineTextArea({
   value,
   onSave,
   saving = false,
-  placeholder,
 }: {
   label: string;
   value: string | null;
-  onSave: (next: string) => void;
+  onSave: Save;
   saving?: boolean;
-  placeholder?: string;
 }) {
   const field = useInlineDraft(value, onSave);
   const shown = saving ? field.draft.trim() : (value ?? "");
@@ -169,9 +231,8 @@ export function InlineTextArea({
     return (
       <Textarea
         aria-label={label}
-        autoFocus
+        {...field.editor}
         value={field.draft}
-        placeholder={placeholder}
         rows={4}
         onChange={(event) => field.setDraft(event.target.value)}
         onBlur={field.commit}
@@ -189,20 +250,15 @@ export function InlineTextArea({
     <Button
       variant="ghost"
       aria-label={`Edit ${label.toLowerCase()}`}
-      className={cn(
-        "w-full justify-start border border-transparent px-2 text-left font-normal whitespace-pre-wrap hover:border-input hover:bg-transparent",
-        // Text gets room; an empty one is a line, as an empty property is.
-        shown ? "h-auto min-h-16 items-start py-2" : "h-8",
-      )}
+      // Text gets room; an empty one is a line, as an empty property is.
+      className={cn(PROPERTY_CONTROL, shown && "o-crm-value-long")}
       pending={saving}
       onClick={field.edit}
     >
       {shown ? (
-        <span className="min-w-0 text-sm text-pretty text-muted-foreground">
-          {shown}
-        </span>
+        <span className="o-crm-value-text">{shown}</span>
       ) : (
-        <span className="text-sm text-muted-foreground">Add description</span>
+        <span className="o-crm-value-empty">Add a {label.toLowerCase()}</span>
       )}
     </Button>
   );
@@ -234,11 +290,7 @@ export function InlineSelectField({
         }}
         disabled={saving}
       >
-        <SelectTrigger
-          id={id}
-          size="sm"
-          className="h-8 w-full border-transparent bg-transparent px-2 shadow-none hover:border-input"
-        >
+        <SelectTrigger id={id} size="sm" className={PROPERTY_CONTROL}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

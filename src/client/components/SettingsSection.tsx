@@ -1,33 +1,17 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
+import { useLocation } from "@tanstack/react-router";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
-import { PageHeader } from "@/client/components/PageHeader";
+import { Panel } from "@/client/components/optic";
 
-// Settings pages are titled sections of cards, and each card is a stack of
-// rows: what the setting is on the left, its control on the right.
+// Settings pages are OpenSEO's workspace sections: a glass panel per
+// section, with its title, a line under it and its actions in the head, then
+// rows: what the setting is on the left, its control on the right. The
+// layout is in src/client/features/settings/layout.tsx.
 
-/** One settings page: its title, then its sections. */
-export function SettingsPage({
-  title,
-  description,
-  actions,
-  children,
-}: {
-  title: string;
-  description?: ReactNode;
-  actions?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="px-4 pt-6 pb-24 md:px-10 md:pt-10 md:pb-12">
-      <div className="mx-auto max-w-3xl space-y-10">
-        <PageHeader title={title} description={description} actions={actions} />
-        {children}
-      </div>
-    </div>
-  );
-}
+const InSection = createContext(false);
 
-/** A titled group of settings: one or more `SettingsCard`s. */
+/** A titled section of settings: a panel of `SettingsCard`s. */
 export function SettingsSection({
   id,
   title,
@@ -42,59 +26,62 @@ export function SettingsSection({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const titleId = useId();
   return (
-    <section id={id} className="scroll-mt-6 space-y-3">
-      <div
-        className={cn(
-          "flex justify-between gap-3",
-          // A title alone sits level with the action; under a description
-          // the action lines up with the description.
-          description ? "items-end" : "items-center",
-        )}
-      >
-        <div className="min-w-0 space-y-1">
-          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
-          {description ? (
-            <p className="text-sm text-muted-foreground">{description}</p>
-          ) : null}
-        </div>
-        {action ? <div className="flex shrink-0 gap-2">{action}</div> : null}
-      </div>
-      {children}
+    <section id={id} className="o-ws-sec-wrap">
+      <Panel as="div" className="o-ws-sec" labelledBy={titleId}>
+        <header className="o-ws-sec-head">
+          <div className="o-ws-sec-title">
+            <h2 className="o-panel-title" id={titleId}>
+              {title}
+            </h2>
+            {description ? <p>{description}</p> : null}
+          </div>
+          {action ? <div className="o-ws-sec-actions">{action}</div> : null}
+        </header>
+        <InSection.Provider value>
+          <div className="o-crm-ws-main">{children}</div>
+        </InSection.Provider>
+      </Panel>
     </section>
   );
 }
 
-/** A card of settings rows, divided by hairlines. */
+/**
+ * A run of settings rows, divided by hairlines. Inside a section it is part
+ * of the section's panel; on its own it is a panel of its own. `flush`: a
+ * table or a list that runs to the panel's edges.
+ */
 export function SettingsCard({
+  flush = false,
   children,
-  className,
 }: {
+  flush?: boolean;
   children: ReactNode;
-  className?: string;
 }) {
+  const body = (
+    <div className={cn("o-ws-sec-body", flush && "o-ws-flush")}>{children}</div>
+  );
+  if (useContext(InSection)) return body;
   return (
-    <div
-      className={cn(
-        "divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-xs",
-        className,
-      )}
-    >
-      {children}
-    </div>
+    <Panel as="div" className="o-ws-sec">
+      {body}
+    </Panel>
   );
 }
 
 /**
  * One setting: its name and what it does on the left, its control on the
- * right. Below `sm` the control drops under the text. Pass `htmlFor` when
- * the control is a single field, so the name labels it.
+ * right; in a narrow panel the control drops under the text. Pass `htmlFor`
+ * when the control is a single field, so the name labels it; `field` gives a
+ * text field OpenSEO's fixed column.
  */
 export function SettingsRow({
   label,
   description,
   htmlFor,
   children,
+  field = false,
   stacked = false,
 }: {
   label: ReactNode;
@@ -102,6 +89,7 @@ export function SettingsRow({
   htmlFor?: string;
   /** The control: a field, a select, a switch, a button or a status. */
   children?: ReactNode;
+  field?: boolean;
   /** Put the control under the text at every width, for wide controls. */
   stacked?: boolean;
 }) {
@@ -109,25 +97,21 @@ export function SettingsRow({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 px-5 py-4",
-        !stacked && "sm:flex-row sm:items-center sm:justify-between sm:gap-8",
+        "o-ws-row",
+        field && "o-ws-row-field",
+        stacked && "o-crm-ws-row-stacked",
       )}
     >
-      <div className="min-w-0 space-y-0.5">
-        <Label htmlFor={htmlFor} className="block text-sm font-medium">
+      <div className="o-ws-row-text">
+        <Label className="o-ws-row-label" htmlFor={htmlFor}>
           {label}
         </Label>
         {description ? (
-          <div className="text-sm text-muted-foreground">{description}</div>
+          <div className="o-ws-row-desc">{description}</div>
         ) : null}
       </div>
       {children ? (
-        <div
-          className={cn(
-            "flex min-w-0 items-center gap-2",
-            !stacked && "sm:shrink-0 sm:justify-end",
-          )}
-        >
+        <div className={cn("o-ws-row-ctl", !field && "o-crm-ws-ctl")}>
           {children}
         </div>
       ) : null}
@@ -135,19 +119,42 @@ export function SettingsRow({
   );
 }
 
-/** A strip under a card's rows for its Save button and the like. */
-export function SettingsCardFooter({
+/** The bar under a section's rows for its Save button and the like. */
+export function SettingsCardFooter({ children }: { children: ReactNode }) {
+  return <footer className="o-ws-sec-foot">{children}</footer>;
+}
+
+/**
+ * Settings most people never need, folded away: on the page a bar the
+ * sections open under, inside a section a row its rows open under. Opens by
+ * itself when the address's hash is its `id`.
+ */
+export function SettingsDisclosure({
+  id,
+  title,
   children,
-  note,
 }: {
+  id: string;
+  title: string;
   children: ReactNode;
-  /** A short line on the left, such as who may change the card. */
-  note?: ReactNode;
 }) {
+  const hash = useLocation({ select: (location) => location.hash });
+  const inSection = useContext(InSection);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 bg-foreground/[0.02] px-5 py-3">
-      <div className="min-w-0 text-sm text-muted-foreground">{note}</div>
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
-    </div>
+    <details
+      id={id}
+      open={hash === id || undefined}
+      className={cn("o-crm-more", inSection && "o-crm-more-in")}
+    >
+      <summary
+        className={cn("o-crm-more-sum", !inSection && "o-panel o-thick o-cast")}
+      >
+        <span className={inSection ? "o-ws-row-label" : "o-panel-title"}>
+          {title}
+        </span>
+        <CaretDownIcon aria-hidden className="o-crm-more-caret" />
+      </summary>
+      <div className="o-crm-more-body">{children}</div>
+    </details>
   );
 }
