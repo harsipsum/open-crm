@@ -9,6 +9,7 @@ import {
 import { useAppForm } from "@/client/components/form/useAppForm";
 import { TitleWithStatus } from "@/client/features/settings/ConnectionStatus";
 import { Note } from "@/client/features/settings/layout";
+import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import type { VerifyResult } from "@/server/features/tracking/services/TrackingSettingsService";
 import { verifyTracking } from "@/serverFunctions/tracking";
 import { verifyTrackingSchema } from "@/types/schemas/tracking";
@@ -20,17 +21,27 @@ import { verifyTrackingSchema } from "@/types/schemas/tracking";
  */
 export function VerifyInstallation({ canManage }: { canManage: boolean }) {
   const [result, setResult] = useState<VerifyResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const clear = () => {
+    setResult(null);
+    setError(null);
+  };
   const verify = useMutation({
     mutationFn: (url: string) => verifyTracking({ data: { url } }),
-    onSuccess: setResult,
+    // The note under the form shows a failed check.
+    meta: { errorToast: false },
   });
   const form = useAppForm({
     defaultValues: { url: "" },
     validationLogic: revalidateLogic(),
     validators: { onDynamic: verifyTrackingSchema },
     onSubmit: async ({ value }) => {
-      setResult(null);
-      await verify.mutateAsync(value.url).catch(() => {});
+      clear();
+      try {
+        setResult(await verify.mutateAsync(value.url));
+      } catch (cause) {
+        setError(getStandardErrorMessage(cause));
+      }
     },
   });
 
@@ -45,10 +56,7 @@ export function VerifyInstallation({ canManage }: { canManage: boolean }) {
       <form.AppForm>
         <form.Form>
           <SettingsCard>
-            <form.AppField
-              name="url"
-              listeners={{ onChange: () => setResult(null) }}
-            >
+            <form.AppField name="url" listeners={{ onChange: clear }}>
               {(field) => (
                 <field.RowTextField
                   label="Page to check"
@@ -78,6 +86,12 @@ export function VerifyInstallation({ canManage }: { canManage: boolean }) {
           </SettingsCard>
         </form.Form>
       </form.AppForm>
+      {error ? (
+        <Note tone="bad">
+          <p className="o-crm-note-title">The check did not run</p>
+          <p>{error}</p>
+        </Note>
+      ) : null}
       {result ? <Outcome result={result} /> : null}
     </SettingsSection>
   );

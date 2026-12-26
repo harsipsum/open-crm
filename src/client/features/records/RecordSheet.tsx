@@ -180,7 +180,7 @@ export function RecordSheetFrame({
           <EmptyState
             icon={MagnifyingGlassMinusIcon}
             title={`${KIND_NAMES[record.kind]} not found`}
-            description="It may have been deleted, or the link is wrong."
+            description="Record not found. Check the link or see if it was deleted."
           />
         ) : (
           <div className="o-crm-sec">

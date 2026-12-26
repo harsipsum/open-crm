@@ -95,7 +95,8 @@ export function TrackingScript({
             <ol className="o-crm-steps">
               <li>In Tag Manager, add a new Custom HTML tag.</li>
               <li>
-                Paste this snippet — not the HTML one — as the tag&apos;s HTML.
+                Paste this snippet as the tag&apos;s HTML. Do not use the HTML
+                one.
               </li>
               <li>Trigger it on All Pages, then publish the container.</li>
             </ol>
